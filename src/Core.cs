@@ -40,6 +40,12 @@ public class Settings
     public int SpeechRate { get; set; } = 0;
     public string AudioFolder { get; set; } = "";
     public string TtsCommand { get; set; } = "";
+    public int WinX { get; set; } = int.MinValue;
+    public int WinY { get; set; } = int.MinValue;
+    public int WinW { get; set; } = 0;
+    public int WinH { get; set; } = 0;
+    public bool WinMax { get; set; } = false;
+    public int LastTab { get; set; } = 0;
     public Settings Offline() { var s = (Settings)MemberwiseClone(); s.Online = false; s.TranslateSentences = false; return s; }
 
     public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VidLingoDictionary");
