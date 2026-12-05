@@ -563,6 +563,9 @@ class App : ApplicationContext
         var reload = new ToolStripMenuItem("Reload dictionaries (" + Dicts.Count + " entries)");
         reload.Click += (o, e) => { Dicts.Load(); Rebuild(); };
         m.Items.Add(reload);
+        var packs = new ToolStripMenuItem("Dictionary packs...");
+        packs.Click += (o, e) => win.ShowPacks();
+        m.Items.Add(packs);
         var saved = new ToolStripMenuItem("Open saved words");
         saved.Click += (o, e) =>
         {
