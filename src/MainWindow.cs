@@ -1174,7 +1174,6 @@ partial class MainWindow : Form
 
     void ApplyCardLook()
     {
-        ApplyCardLook();
         view.Mode = S.CardMode ?? "full";
         view.FontName = S.CardFont ?? "Segoe UI";
         view.TextScale = S.CardSize <= 0 ? 1.15 : S.CardSize;
