@@ -10,6 +10,29 @@ using System.Windows.Forms;
 
 static class Program
 {
+    public static string LogPath
+    {
+        get
+        {
+            var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VidLingoDictionary");
+            try { Directory.CreateDirectory(d); } catch { }
+            return Path.Combine(d, "log.txt");
+        }
+    }
+
+    public static string CrashLog(Exception ex)
+    {
+        try
+        {
+            var p = LogPath;
+            var fi = new FileInfo(p);
+            if (fi.Exists && fi.Length > 1024 * 1024) { try { File.Delete(p + ".old"); File.Move(p, p + ".old"); } catch { } }
+            File.AppendAllText(p, DateTime.Now.ToString("s") + "  " + (ex == null ? "unknown error" : ex.ToString()) + Environment.NewLine);
+            return p;
+        }
+        catch { return ""; }
+    }
+
     [STAThread]
     static void Main()
     {
@@ -19,6 +42,19 @@ static class Program
             if (!created) return;
             Compat.SetDpiAware();
             Application.EnableVisualStyles();
+            // keep a readable record of a crash instead of a silent disappear
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) =>
+            {
+                string log = CrashLog(e.Exception);
+                MessageBox.Show("Something went wrong: " + e.Exception.Message +
+                    "\r\n\r\nThe details were saved to:\r\n" + log, "VidLingo Dictionary",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            };
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+            {
+                try { CrashLog(e.ExceptionObject as Exception); } catch { }
+            };
             Application.Run(new App());
         }
     }
