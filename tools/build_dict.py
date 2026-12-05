@@ -16,6 +16,30 @@ def ar_clean(s):
     s = TASHKEEL.sub('', s).strip()
     return s
 
+# Arabic glosses arrive from Wiktionary translations and Tatoeba alignments, and a few of them
+# are fragments rather than words. A gloss is kept only when it is Arabic and every one of its
+# words actually occurs in the Arabic sentence corpus we already download.
+ar_freq = collections.Counter()
+
+def ar_norm(s):
+    s = TASHKEEL.sub('', s)
+    for a, b in (('\u0623', '\u0627'), ('\u0625', '\u0627'), ('\u0622', '\u0627'), ('\u0649', '\u064a'), ('\u0629', '\u0647')):
+        s = s.replace(a, b)
+    return s.strip()
+
+def ar_ok(a):
+    a = (a or '').strip()
+    if len(a) < 2:
+        return False
+    if not re.fullmatch(r'[\u0600-\u06FF ]+', a):
+        return False
+    toks = [t for t in a.split() if t]
+    if not toks:
+        return False
+    if not ar_freq:
+        return True
+    return all(ar_freq[ar_norm(t)] >= 2 for t in toks)
+
 from nltk.corpus import wordnet as wn
 wn_words = set()
 for l in wn.all_lemma_names():
@@ -54,6 +78,8 @@ def load_tatoeba():
             p = line.rstrip('\n').split('\t')
             if len(p) >= 3:
                 ara[p[0]] = p[2]
+                for tok in re.findall(r'[\u0600-\u06FF]+', p[2]):
+                    ar_freq[ar_norm(tok)] += 1
     links = {}
     with rd('ara-eng_links.tsv.bz2') as f:
         for line in f:
@@ -84,8 +110,14 @@ ipa_of, aud_of, hyp_of = {}, {}, {}
 def add_ar(block, w, lst):
     for a in lst:
         a = ar_clean(a)
-        if a and a not in block['r']:
-            block['r'].append(a)
+        if not a or not ar_ok(a):
+            continue
+        key = ar_norm(a)
+        if any(ar_norm(x) == key for x in block['r']):
+            continue
+        if len(block['r']) >= 6:
+            break
+        block['r'].append(a)
 
 n = 0
 with open(kaikki, encoding='utf-8', errors='ignore') as f:
