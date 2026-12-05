@@ -48,6 +48,8 @@ public class PackEntry
     public string licence_note { get; set; }
     public string lang { get; set; }
     public List<string> kinds { get; set; }
+    public string type { get; set; }
+    public bool optional { get; set; }
 }
 
 public class InstalledPack
@@ -112,9 +114,20 @@ public static class Packs
     }
 
     // Extract to a temp folder, then rename into place (never half-written).
-    public static InstalledPack InstallZip(string zip, IProgress<double> progress = null)
+    // A pack normally carries manifest.json. A catalog entry can also point at an upstream zip
+    // (for example a StarDict dictionary): that zip has no manifest, so one is written from the
+    // catalog entry and the dictionary files are kept as they are.
+    public static InstalledPack InstallZip(string zip, PackEntry entry = null, IProgress<double> progress = null)
     {
-        var m = ReadManifest(zip);
+        PackManifest m = null;
+        bool synthesized = false;
+        try { m = ReadManifest(zip); }
+        catch
+        {
+            m = SynthesizeManifest(zip, entry);
+            synthesized = m != null;
+        }
+        if (m == null) throw new Exception("This zip has no manifest.json and no dictionary files this app can read, so it is not a dictionary pack.");
         var safe = new string(m.id.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.').ToArray());
         if (safe.Length == 0) throw new Exception("The pack id is not usable: " + m.id);
         var tmpRoot = Path.Combine(Path.GetTempPath(), "vldict-pack-" + Guid.NewGuid().ToString("N"));
@@ -123,6 +136,12 @@ public static class Packs
         try
         {
             ZipFile.ExtractToDirectory(zip, tmp);
+            FlattenSingleFolder(tmp);
+            if (synthesized)
+            {
+                m.id = safe;
+                File.WriteAllText(Path.Combine(tmp, "manifest.json"), JsonSerializer.Serialize(m, new JsonSerializerOptions { WriteIndented = true }), new System.Text.UTF8Encoding(false));
+            }
             var dest = Path.Combine(Root, safe);
             if (Directory.Exists(dest))
             {
@@ -144,6 +163,67 @@ public static class Packs
         }
     }
 
+    // Many zips wrap everything in one folder (en-ar/...). Lift the files up one level.
+    static void FlattenSingleFolder(string dir)
+    {
+        try
+        {
+            var dirs = Directory.GetDirectories(dir);
+            var files = Directory.GetFiles(dir);
+            if (dirs.Length != 1 || files.Length != 0) return;
+            var inner = dirs[0];
+            foreach (var f in Directory.GetFiles(inner, "*", SearchOption.AllDirectories))
+            {
+                var rel = f.Substring(inner.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var to = Path.Combine(dir, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                File.Move(f, to);
+            }
+            Directory.Delete(inner, true);
+        }
+        catch { }
+    }
+
+    // Builds a manifest for a zip that has none, from what is inside it plus the catalog entry.
+    static PackManifest SynthesizeManifest(string zip, PackEntry entry)
+    {
+        bool star = false, tsv = false, dsl = false;
+        try
+        {
+            using (var z = ZipFile.OpenRead(zip))
+            {
+                foreach (var e in z.Entries)
+                {
+                    var n = e.FullName.ToLowerInvariant();
+                    if (n.EndsWith(".ifo")) star = true;
+                    else if (n.EndsWith(".tsv.gz") || n.EndsWith(".tsv") || n.EndsWith(".csv")) tsv = true;
+                    else if (n.EndsWith(".dsl") || n.EndsWith(".dsl.dz") || n.EndsWith(".xdxf")) dsl = true;
+                }
+            }
+        }
+        catch { return null; }
+        if (!star && !tsv && !dsl) return null;
+        var id = entry != null && !string.IsNullOrWhiteSpace(entry.id) ? entry.id : Path.GetFileNameWithoutExtension(zip);
+        var m = new PackManifest
+        {
+            format = 1,
+            id = id,
+            name = entry != null && !string.IsNullOrWhiteSpace(entry.name) ? entry.name : id,
+            version = entry != null && !string.IsNullOrWhiteSpace(entry.version) ? entry.version : "1",
+            built = DateTime.UtcNow.ToString("yyyy-MM-dd"),
+            licence = entry != null ? entry.licence : "",
+            licence_note = entry != null ? entry.licence_note : "",
+            source_url = entry != null && !string.IsNullOrWhiteSpace(entry.url) ? entry.url : "",
+            lang = entry != null ? entry.lang : "",
+            optional = entry != null && entry.optional,
+            files = new List<PackFile>()
+        };
+        if (star) m.files.Add(new PackFile { name = "*.ifo", kind = "words", columns = new List<string> { "head", "text" } });
+        if (tsv) m.files.Add(new PackFile { name = "*.tsv.gz", kind = "words", columns = new List<string> { "head", "text", "extra" } });
+        if (dsl) m.files.Add(new PackFile { name = "*.dsl", kind = "words", columns = new List<string> { "head", "text" } });
+        return m;
+    }
+
     public static void Remove(InstalledPack p)
     {
         if (p == null || string.IsNullOrWhiteSpace(p.Dir)) return;
@@ -159,8 +239,15 @@ public static class Packs
         {
             http.DefaultRequestHeaders.UserAgent.ParseAdd("VidLingoDictionary/" + App.Ver);
             var json = http.GetStringAsync(CatalogUrl).GetAwaiter().GetResult();
-            var list = JsonSerializer.Deserialize<List<PackEntry>>(json);
-            return list ?? new List<PackEntry>();
+            using (var doc = JsonDocument.Parse(json))
+            {
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.Array)
+                    return JsonSerializer.Deserialize<List<PackEntry>>(root.GetRawText()) ?? new List<PackEntry>();
+                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("packs", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                    return JsonSerializer.Deserialize<List<PackEntry>>(arr.GetRawText()) ?? new List<PackEntry>();
+                throw new Exception("The pack catalog has an unexpected shape.");
+            }
         }
     }
 
@@ -192,7 +279,7 @@ public static class Packs
         try
         {
             progress?.Report(0.9);
-            InstallZip(tmp, progress);
+            InstallZip(tmp, e, progress);
         }
         finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
     }
