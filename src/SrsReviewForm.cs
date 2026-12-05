@@ -60,6 +60,7 @@ public class SrsReviewForm : Form
         Controls.Add(btnShow);
 
         btnSpeak.Text = "\U0001F50A";
+        Icons.Apply(btnSpeak, "speaker", 24);
         btnSpeak.Size = new Size(44, 38);
         btnSpeak.Location = new Point(194, 250);
         btnSpeak.Click += (o, e) => { try { if (speak != null && idx < items.Count) speak(items[idx].Key); } catch { } };
