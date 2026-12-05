@@ -313,9 +313,18 @@ public static class Dicts
     static System.Threading.Timer deb;
     static string watchKey = "";
 
+    public static Action Loaded;
+
     public static void Load()
     {
         lock (lk) { LoadCore(); Watch(); }
+        var l = Loaded;
+        if (l != null) { try { l(); } catch { } }
+    }
+
+    static bool IsInsideShared(string f)
+    {
+        try { return Path.GetFullPath(f).StartsWith(Path.GetFullPath(SharedRoot), StringComparison.OrdinalIgnoreCase); } catch { return false; }
     }
 
     public static List<string> Files()
@@ -330,6 +339,9 @@ public static class Dicts
                 foreach (var f in Directory.EnumerateFiles(r, "*", SearchOption.AllDirectories))
                 {
                     var e = Path.GetExtension(f).ToLowerInvariant();
+                    // The app's own record file lives inside its pack; VidPack reads it directly,
+                    // so reading it again as a generic table would only waste time.
+                    if (Path.GetFileName(f).Equals("dict.db", StringComparison.OrdinalIgnoreCase) && IsInsideShared(f)) continue;
                     if (e == ".dict" || e == ".dz" || e == ".dct" || e == ".dic" || e == ".bgl" || e == ".mdx" || e == ".lsd" || e == ".ld2" || e == ".ldx" || e == ".dsl" || e == ".ifo" || e == ".xdxf" || e == ".tsv" || e == ".csv" || e == ".sqlite" || e == ".sqlite3" || e == ".dictdb" || e == ".json"
                         || f.EndsWith(".dsl.dz", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".tsv.gz", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".txt.gz", StringComparison.OrdinalIgnoreCase)) list.Add(f);
                 }
@@ -410,6 +422,83 @@ public static class Dicts
         return l;
     }
 
+    // Called from a background thread while the dictionaries load: (done, total, file name).
+    public static Action<int, int, string> Progress;
+    public static string Status = "";
+
+    class CachedFile { public long Size; public DateTime MTime; public Dictionary<string, List<Entry>> Map; }
+    static readonly Dictionary<string, CachedFile> fileCache = new Dictionary<string, CachedFile>(StringComparer.OrdinalIgnoreCase);
+
+    // Parses one dictionary file into its own map. Files that have not changed since the last
+    // load are reused from the cache, so a reload after adding one file does not re-read the rest.
+    static Dictionary<string, List<Entry>> LoadOne(string f)
+    {
+        var ext = Path.GetExtension(f).ToLowerInvariant();
+        var name = Path.GetFileNameWithoutExtension(f);
+        if (name.StartsWith("builtin-wordnet")) name = "WordNet 3.0";
+        else if (name.StartsWith("builtin-awn")) name = "Arabic WordNet (CC BY-SA 3.0)";
+        else if (name.StartsWith("builtin-cmudict")) name = "CMUdict pronunciation (BSD)";
+        else if (name.StartsWith("builtin-wiktionary-enwikt-idioms")) name = "Idioms and phrases (English Wiktionary, CC BY-SA)";
+        else if (name.StartsWith("builtin-wiktionary-enwikt-usage")) name = "Usage examples (English Wiktionary, CC BY-SA)";
+        else if (name.StartsWith("builtin-wiktionary-enwikt")) name = "English Wiktionary translations (CC BY-SA)";
+        else if (name.StartsWith("builtin-wiktionary")) name = "Wiktionary (CC BY-SA)";
+        else if (name.StartsWith("builtin-tatoeba")) name = "Tatoeba EN-AR (CC BY 2.0 FR)";
+        var packLabel = PackLabel(f); if (packLabel != null) name = packLabel;
+
+        long size = -1; DateTime mtime = DateTime.MinValue;
+        try { var fi = new FileInfo(f); size = fi.Length; mtime = fi.LastWriteTimeUtc; } catch { }
+        CachedFile cached;
+        if (fileCache.TryGetValue(f, out cached) && cached.Size == size && cached.MTime == mtime) return cached.Map;
+
+        var m = new Dictionary<string, List<Entry>>();
+        try
+        {
+            if (ext == ".json")
+            {
+                using (var d = JsonDocument.Parse(File.ReadAllText(f)))
+                {
+                    if (d.RootElement.ValueKind == JsonValueKind.Object)
+                        foreach (var p in d.RootElement.EnumerateObject())
+                            Add(m, p.Name, p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.ToString(), name);
+                }
+            }
+            else if (ext == ".dsl" || f.EndsWith(".dsl.dz", StringComparison.OrdinalIgnoreCase)) LoadDsl(m, f, name);
+            else if (ext == ".ifo") LoadStar(m, f, name);
+            else if (ext == ".sqlite" || ext == ".sqlite3" || ext == ".db" || ext == ".dictdb") LoadSqlite(m, f, name);
+            else if (ext == ".xdxf" || ext == ".xml") LoadXdxf(m, f, name);
+            else if (ext == ".dict" || ext == ".dz" || ext == ".dct" || ext == ".dic" || ext == ".bgl" || ext == ".mdx" || ext == ".lsd" || ext == ".ld2" || ext == ".ldx") LoadOther(m, f, name);
+            else if (ext == ".tsv" || ext == ".txt" || ext == ".csv" || f.EndsWith(".tsv.gz", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".txt.gz", StringComparison.OrdinalIgnoreCase))
+            {
+                var lines = (ext == ".gz") ? System.Text.Encoding.UTF8.GetString(ReadAll(f)).Split('\n') : File.ReadLines(f);
+                bool firstLine = true;
+                foreach (var rawLine in lines)
+                {
+                    var line = rawLine.TrimEnd('\r');
+                    if (line.Length == 0 || line[0] == '#') continue;
+                    if (firstLine)
+                    {
+                        firstLine = false;
+                        // Packs and some word lists start with a header row (head / text / extra).
+                        if (line.StartsWith("head\t", StringComparison.OrdinalIgnoreCase) || line.Equals("head", StringComparison.OrdinalIgnoreCase)) continue;
+                    }
+                    int i = line.IndexOf('\t');
+                    if (i < 0 && ext == ".csv") i = line.IndexOf(',');
+                    if (i <= 0) continue;
+                    var head = line.Substring(0, i);
+                    var rest = line.Substring(i + 1);
+                    int j = rest.IndexOf('\t');
+                    var text = (j > 0 ? rest.Substring(0, j) : rest).Trim();
+                    var extra = j > 0 ? rest.Substring(j + 1).Trim() : "";
+                    if (!string.IsNullOrWhiteSpace(extra) && extra != text) text = text + "\n" + extra;
+                    Add(m, head, text.Replace("\\n", "\n"), name);
+                }
+            }
+        }
+        catch { }
+        fileCache[f] = new CachedFile { Size = size, MTime = mtime, Map = m };
+        return m;
+    }
+
     static void LoadCore()
     {
         lock (report) report.Clear();
@@ -424,63 +513,32 @@ public static class Dicts
                 File.WriteAllText(readme, "Put dictionary files here, then use the tray menu: Reload dictionaries.\r\n\r\n.tsv / .txt / .csv : one entry per line, word TAB meaning (csv: word,meaning). Use \\n for a line break.\r\n.json : {\"word\": \"meaning\", ...}\r\nLines starting with # are ignored. Any number of files, Arabic supported.\r\n");
                 File.WriteAllText(Path.Combine(DirPath, "sample.tsv"), "hello\tمرحبا\r\nserendipity\tمصادفة سعيدة\r\nكتاب\tbook\r\n", new System.Text.UTF8Encoding(true));
             }
-            foreach (var f in Files())
+            var files = Files();
+            var maps = new Dictionary<string, List<Entry>>[files.Count];
+            int done = 0;
+            var pr = Progress;
+            try
             {
-                var ext = Path.GetExtension(f).ToLowerInvariant();
-                var name = Path.GetFileNameWithoutExtension(f);
-                if (name.StartsWith("builtin-wordnet")) name = "WordNet 3.0";
-                else if (name.StartsWith("builtin-awn")) name = "Arabic WordNet (CC BY-SA 3.0)";
-                else if (name.StartsWith("builtin-cmudict")) name = "CMUdict pronunciation (BSD)";
-                else if (name.StartsWith("builtin-wiktionary-enwikt-idioms")) name = "Idioms and phrases (English Wiktionary, CC BY-SA)";
-                else if (name.StartsWith("builtin-wiktionary-enwikt-usage")) name = "Usage examples (English Wiktionary, CC BY-SA)";
-                else if (name.StartsWith("builtin-wiktionary-enwikt")) name = "English Wiktionary translations (CC BY-SA)";
-                else if (name.StartsWith("builtin-wiktionary")) name = "Wiktionary (CC BY-SA)";
-                else if (name.StartsWith("builtin-tatoeba")) name = "Tatoeba EN-AR (CC BY 2.0 FR)";
-                var packLabel = PackLabel(f); if (packLabel != null) name = packLabel;
-                try
+                System.Threading.Tasks.Parallel.For(0, files.Count, i =>
                 {
-                    if (ext == ".json")
-                    {
-                        using (var d = JsonDocument.Parse(File.ReadAllText(f)))
-                        {
-                            if (d.RootElement.ValueKind == JsonValueKind.Object)
-                                foreach (var p in d.RootElement.EnumerateObject())
-                                    Add(m, p.Name, p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.ToString(), name);
-                        }
-                    }
-                    else if (ext == ".dsl" || f.EndsWith(".dsl.dz", StringComparison.OrdinalIgnoreCase)) LoadDsl(m, f, name);
-                    else if (ext == ".ifo") LoadStar(m, f, name);
-                    else if (ext == ".sqlite" || ext == ".sqlite3" || ext == ".db" || ext == ".dictdb") LoadSqlite(m, f, name);
-                    else if (ext == ".xdxf" || ext == ".xml") LoadXdxf(m, f, name);
-                    else if (ext == ".dict" || ext == ".dz" || ext == ".dct" || ext == ".dic" || ext == ".bgl" || ext == ".mdx" || ext == ".lsd" || ext == ".ld2" || ext == ".ldx") LoadOther(m, f, name);
-                    else if (ext == ".tsv" || ext == ".txt" || ext == ".csv" || f.EndsWith(".tsv.gz", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".txt.gz", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var lines = (ext == ".gz") ? System.Text.Encoding.UTF8.GetString(ReadAll(f)).Split('\n') : File.ReadLines(f);
-                        bool firstLine = true;
-                        foreach (var rawLine in lines)
-                        {
-                            var line = rawLine.TrimEnd('\r');
-                            if (line.Length == 0 || line[0] == '#') continue;
-                            if (firstLine)
-                            {
-                                firstLine = false;
-                                // Packs and some word lists start with a header row (head / text / extra).
-                                if (line.StartsWith("head\t", StringComparison.OrdinalIgnoreCase) || line.Equals("head", StringComparison.OrdinalIgnoreCase)) continue;
-                            }
-                            int i = line.IndexOf('\t');
-                            if (i < 0 && ext == ".csv") i = line.IndexOf(',');
-                            if (i <= 0) continue;
-                            var head = line.Substring(0, i);
-                            var rest = line.Substring(i + 1);
-                            int j = rest.IndexOf('\t');
-                            var text = (j > 0 ? rest.Substring(0, j) : rest).Trim();
-                            var extra = j > 0 ? rest.Substring(j + 1).Trim() : "";
-                            if (!string.IsNullOrWhiteSpace(extra) && extra != text) text = text + "\n" + extra;
-                            Add(m, head, text.Replace("\\n", "\n"), name);
-                        }
-                    }
+                    maps[i] = LoadOne(files[i]);
+                    int d = System.Threading.Interlocked.Increment(ref done);
+                    if (pr != null) { try { pr(d, files.Count, Path.GetFileName(files[i])); } catch { } }
+                });
+            }
+            catch
+            {
+                for (int i = 0; i < files.Count; i++) if (maps[i] == null) { try { maps[i] = LoadOne(files[i]); } catch { } }
+            }
+            foreach (var lm in maps)
+            {
+                if (lm == null) continue;
+                foreach (var kv in lm)
+                {
+                    List<Entry> list;
+                    if (!m.TryGetValue(kv.Key, out list)) { m[kv.Key] = kv.Value; continue; }
+                    list.AddRange(kv.Value);
                 }
-                catch { }
             }
         }
         catch { }
@@ -490,6 +548,7 @@ public static class Dicts
         sortedKeys = keys;
         map = m;
         Count = m.Values.Sum(v => v.Count);
+        Status = Count + " entries from " + m.Count + " headwords";
     }
 
     static readonly List<string> report = new List<string>();
