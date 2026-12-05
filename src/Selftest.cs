@@ -247,6 +247,26 @@ public static class Selftest
             }
         });
 
+        Check("card: a long definition list shows three and puts the rest behind the control", () =>
+        {
+            var r = new Result { Word = "water" };
+            r.Offline.Add(new Entry { Dict = "VidLingo EN-AR", Head = "water", Text = "noun\n- one\n- two\n- three\n- four\n- five\n- six" });
+            using (var v = new ResultView())
+            {
+                v.Width = 600;
+                v.Mode = "full";
+                v.Render(r);
+                var all = new List<Control>();
+                void Walk(Control c) { foreach (Control x in c.Controls) { all.Add(x); Walk(x); } }
+                Walk(v);
+                var link = all.OfType<Label>().FirstOrDefault(l => l.Text.StartsWith("more senses"));
+                Require(link != null, "no more-senses control on a six-definition entry");
+                Require(link.Text.Contains("(3)"), "the control does not hold the three extra senses: " + link.Text);
+                Require(v.LastMoreCount == 3, "senses behind the control: " + v.LastMoreCount + " of 3");
+                Console.WriteLine("definitions: 3 shown, 3 behind the control of 6");
+            }
+        });
+
         Check("pack: a tagged sense is written as a labelled line, not mixed into the list", () =>
         {
             string json = "{\"p\":[{\"t\":\"noun\",\"r\":[\"مياه\",\"ماء\"],\"g\":[\"the clear liquid\",\"the classical element\",\"a flood\"],\"gt\":[[],[\"archaic\"],[\"figurative\"]]}]}";
