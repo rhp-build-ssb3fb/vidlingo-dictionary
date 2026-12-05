@@ -34,8 +34,16 @@ static class Program
     }
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        // --selftest <report> runs the headless checks and exits with 0/1, before the single-instance
+        // mutex and before any window is created, so CI can run it on a bare machine.
+        if (args != null && args.Length > 0 && args[0] == "--selftest")
+        {
+            string rep = args.Length > 1 ? args[1] : "selftest.txt";
+            Environment.ExitCode = Selftest.Run(rep);
+            return;
+        }
         bool created;
         using (var mtx = new Mutex(true, "VidLingoDictionarySingleInstance", out created))
         {
