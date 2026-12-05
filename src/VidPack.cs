@@ -137,8 +137,21 @@ public static class VidPack
             foreach (var s in arr.EnumerateArray()) into.Add(s.GetString() ?? "");
     }
 
+    // One list of labels per gloss, in the same order as "g".
+    static void TagLists(JsonElement e, string name, List<List<string>> into)
+    {
+        if (!e.TryGetProperty(name, out var arr) || arr.ValueKind != JsonValueKind.Array) return;
+        foreach (var a in arr.EnumerateArray())
+        {
+            var one = new List<string>();
+            if (a.ValueKind == JsonValueKind.Array)
+                foreach (var s in a.EnumerateArray()) one.Add(s.GetString() ?? "");
+            into.Add(one);
+        }
+    }
+
     // One readable block per part of speech, in the order VidLingo shows it.
-    static string Format(string json)
+    internal static string Format(string json)
     {
         var sb = new StringBuilder();
         using (var doc = JsonDocument.Parse(json))
@@ -153,12 +166,34 @@ public static class VidPack
                     var pos = b.TryGetProperty("t", out var t) ? (t.GetString() ?? "") : "";
                     var ar = new List<string>(); var gl = new List<string>(); var ex = new List<string>();
                     var syn = new List<string>(); var ant = new List<string>(); var forms = new List<string>();
+                    var gt = new List<List<string>>();
                     Strs(b, "r", ar); Strs(b, "g", gl); Strs(b, "e", ex);
                     Strs(b, "s", syn); Strs(b, "n", ant); Strs(b, "f", forms);
+                    TagLists(b, "gt", gt);
                     if (sb.Length > 0) sb.Append('\n');
                     if (pos.Length > 0) sb.Append(pos).Append('\n');
                     if (ar.Count > 0) sb.Append(string.Join("، ", ar.Take(6))).Append('\n');
-                    foreach (var g in gl.Take(3)) sb.Append("- ").Append(g).Append('\n');
+                    // A sense Wiktionary marks archaic, obsolete or figurative stays in the pack
+                    // but goes behind "more senses" instead of into the definition list.
+                    var clean = new List<string>();
+                    var marked = new List<KeyValuePair<string, string>>();
+                    for (int k = 0; k < gl.Count; k++)
+                    {
+                        var tags = k < gt.Count ? gt[k] : null;
+                        if (tags != null && tags.Count > 0)
+                        {
+                            if (marked.Count < 4) marked.Add(new KeyValuePair<string, string>(tags[0], gl[k]));
+                        }
+                        else if (clean.Count < 3) clean.Add(gl[k]);
+                    }
+                    // Never leave the line blank: if every sense carried a label, show the first one.
+                    if (clean.Count == 0 && marked.Count > 0)
+                    {
+                        clean.Add(marked[0].Value);
+                        marked.RemoveAt(0);
+                    }
+                    foreach (var g in clean) sb.Append("- ").Append(g).Append('\n');
+                    foreach (var m in marked) sb.Append("- [").Append(m.Key).Append("] ").Append(m.Value).Append('\n');
                     if (ex.Count > 0) sb.Append("ex: ").Append(ex[0]).Append('\n');
                     if (syn.Count > 0) sb.Append("syn: ").Append(string.Join(", ", syn.Take(6))).Append('\n');
                     if (ant.Count > 0) sb.Append("ant: ").Append(string.Join(", ", ant.Take(6))).Append('\n');
