@@ -12,6 +12,9 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Decode the app icon
+        shell: bash
+        run: base64 -d src/app.ico.b64 > src/app.ico
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
@@ -77,6 +80,7 @@ jobs:
           [Setup]
           AppName=VidLingo Dictionary
           AppVersion=$env:VER
+          SetupIconFile=$src\app.ico
           DefaultDirName={autopf}\VidLingo Dictionary
           DefaultGroupName=VidLingo Dictionary
           OutputDir=$((Resolve-Path release).Path)
