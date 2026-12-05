@@ -710,10 +710,17 @@ partial class MainWindow : Form
     static readonly string[][] Panels = { new[] { "auto", "Hide when the mouse moves away" }, new[] { "click", "Stay until I click elsewhere" }, new[] { "pin", "Pinned (close with X or Esc)" } };
     static readonly string[][] Langs = { new[] { "ar", "Arabic" }, new[] { "en", "English" }, new[] { "fr", "French" }, new[] { "es", "Spanish" }, new[] { "de", "German" }, new[] { "tr", "Turkish" }, new[] { "ru", "Russian" } };
 
+    // The render step in CI needs to know how far window construction got when a crash kills the
+    // process, because a stack overflow leaves no exception and no trace.
+    internal static Action<string> Trace = m => { };
+    static void Trace_(string m) { try { Trace(m); } catch { } }
+
     public MainWindow(Settings s, Action changed, Action reload, Action<Result> speak, Action<Result> save, Action<double> zoomChanged)
     {
         S = s; this.changed = changed; this.reload = reload; this.speak = speak; this.save = save; this.zoomChanged = zoomChanged;
+        Trace_("ctor start");
         SyncShared();
+        Trace_("shared synced");
         Text = "VidLingo Dictionary v" + App.Ver;
         SetStyle(ControlStyles.ResizeRedraw, true);
         FormBorderStyle = FormBorderStyle.None;
@@ -721,6 +728,7 @@ partial class MainWindow : Form
         Paint += (o, e) => PaintFrame(e.Graphics);
         Size = new Size(980, 680);
         RestoreWindowBounds();
+        Trace_("bounds restored");
         MinimumSize = new Size(160, 120);   // he wants to shrink the window as far as he likes
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Bg;
@@ -741,12 +749,19 @@ partial class MainWindow : Form
         {
             try { BeginInvoke(new Action(() => { lblStatus.Text = Dicts.Status; PlaceStatus(); })); } catch { }
         };
+        Trace_("build nav");
         BuildNav();
+        Trace_("build dict");
         BuildDict();
+        Trace_("build dicts");
         BuildDicts();
+        Trace_("build settings");
         BuildSettings();
+        Trace_("build hist");
         BuildHist();
+        Trace_("build saved");
         BuildSaved();
+        Trace_("build quiz");
         BuildQuiz();
         Controls.Add(pDict); Controls.Add(pHist); Controls.Add(pDicts); Controls.Add(pSet); Controls.Add(pSaved); Controls.Add(pQuiz);
         foreach (var p in new[] { pDict, pHist, pDicts, pSet, pSaved, pQuiz }) { p.Dock = DockStyle.Fill; p.BackColor = Bg; }
@@ -754,10 +769,13 @@ partial class MainWindow : Form
         side.SendToBack();
         tb.SendToBack();
         strip.SendToBack();
+        Trace_("panels added");
         Select(S.LastTab >= 0 && S.LastTab <= 3 ? S.LastTab : 0);
+        Trace_("panel selected");
         liveT.Tick += (o, e) => { liveT.Stop(); DoSearch(true, false); };
         idleT.Tick += (o, e) => { idleT.Stop(); DoSearch(false, false); };
         ApplyMode();
+        Trace_("mode applied");
         Th.Changed += old => { Th.Recolor(this, old, Th.Snapshot()); if (hdr != null) hdr.Invalidate(); RebuildTabs(); if (cur != null) view.Render(cur); RefreshStar(); };
         FormClosing += (o, e) => { SaveBounds(); if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
         Activated += (o, e) => LoadSettings();
