@@ -215,6 +215,72 @@ public static class Selftest
             Console.WriteLine("card controls: full " + full + ", compact " + compact);
         });
 
+        Check("card: a sense tagged archaic goes behind the more-senses control", () =>
+        {
+            var r = new Result { Word = "water" };
+            r.Offline.Add(new Entry
+            {
+                Dict = "VidLingo EN-AR",
+                Head = "water",
+                Text = "noun\nمياه، ماء\n- the clear liquid that falls as rain\n- [archaic] the classical element\n- [figurative] a flood"
+            });
+            using (var v = new ResultView())
+            {
+                v.Width = 600;
+                v.Mode = "full";
+                v.Render(r);
+                var all = new List<Control>();
+                void Walk(Control c) { foreach (Control x in c.Controls) { all.Add(x); Walk(x); } }
+                Walk(v);
+                var link = all.OfType<Label>().FirstOrDefault(l => l.Text.StartsWith("more senses"));
+                Require(link != null, "no more-senses control was rendered");
+                Require(link.Text.Contains("(2)"), "the control does not count both tagged senses: " + link.Text);
+                Require(all.OfType<Label>().Any(l => l.Text.Contains("clear liquid")), "the common sense is not on the card");
+                Require(all.OfType<Label>().Any(l => l.Text.Contains("classical element")), "the archaic sense was dropped instead of hidden");
+                Require(all.OfType<Label>().Any(l => l.Text.Contains("a flood")), "the figurative sense was dropped instead of hidden");
+                Require(v.LastMoreCount == 2, "tagged senses behind the control: " + v.LastMoreCount + " of 2");
+                Require(v.LastMoreOpened == 0, "a tagged sense was already open before the click");
+                var onClick = typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                onClick.Invoke(link, new object[] { EventArgs.Empty });
+                Require(v.LastMoreOpened == 2, "the click revealed " + v.LastMoreOpened + " of 2 tagged senses");
+                Console.WriteLine("senses: 1 common on the card, 2 tagged behind the control, click reveals both");
+            }
+        });
+
+        Check("pack: a tagged sense is written as a labelled line, not mixed into the list", () =>
+        {
+            string json = "{\"p\":[{\"t\":\"noun\",\"r\":[\"مياه\",\"ماء\"],\"g\":[\"the clear liquid\",\"the classical element\",\"a flood\"],\"gt\":[[],[\"archaic\"],[\"figurative\"]]}]}";
+            string text = VidPack.Format(json);
+            Require(text.Contains("- the clear liquid"), "the common sense is missing from the pack text");
+            Require(text.Contains("- [archaic] the classical element"), "the archaic sense is not labelled");
+            Require(text.Contains("- [figurative] a flood"), "the figurative sense is not labelled");
+            Require(!text.Contains("\n- the classical element"), "a tagged sense is in the plain list as well");
+            Console.WriteLine("pack text for the sample: " + text.Replace("\n", " | "));
+        });
+
+        Check("pack: water's Arabic line and its senses, as the shipped data has them", () =>
+        {
+            var hits = new List<Entry>();
+            try { hits.AddRange(Dicts.Find("water")); } catch { }
+            if (hits.Count == 0) throw new SkipException("no offline dictionary loaded");
+            var ar = new List<string>();
+            var shown = new List<string>();
+            var marked = new List<string>();
+            foreach (var e in hits)
+                foreach (var raw in (e.Text ?? "").Split('\n'))
+                {
+                    var ln = raw.Trim();
+                    if (ln.StartsWith("- [")) marked.Add(ln);
+                    else if (ln.StartsWith("- ")) shown.Add(ln.Substring(2));
+                    else if (ln.Length > 0 && Util.IsArabic(ln)) ar.Add(ln);
+                }
+            Require(ar.Count > 0, "water has no Arabic gloss in the pack");
+            Require(shown.Count > 0, "water has no definition in the pack");
+            Console.WriteLine("water Arabic: " + string.Join(" / ", ar));
+            Console.WriteLine("water definitions shown: " + shown.Count + " -> " + string.Join(" | ", shown.Take(4)));
+            Console.WriteLine("water senses behind the control: " + marked.Count + (marked.Count > 0 ? " -> " + string.Join(" | ", marked.Take(4)) : ""));
+        });
+
         Check("lookup: a word lands in the history and the memorisation list", () =>
         {
             string word = "verify" + Guid.NewGuid().ToString("N").Substring(0, 6);
