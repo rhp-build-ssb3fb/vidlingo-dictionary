@@ -108,15 +108,25 @@ ar_rev = collections.defaultdict(set)
 ipa_of, aud_of, hyp_of = {}, {}, {}
 
 def add_ar(block, w, lst):
+    kept, dropped = [], []
     for a in lst:
         a = ar_clean(a)
-        if not a or not ar_ok(a):
+        if not a:
             continue
-        key = ar_norm(a)
-        if any(ar_norm(x) == key for x in block['r']):
-            continue
-        if len(block['r']) >= 6:
+        if ar_ok(a):
+            key = ar_norm(a)
+            if any(ar_norm(x) == key for x in kept):
+                continue
+            kept.append(a)
+        else:
+            dropped.append(a)
+        if len(kept) >= 6:
             break
+    # A rare headword can fail the corpus test on every gloss; an empty Arabic line is worse
+    # than one slightly odd word, so the best candidate stays when nothing else survives.
+    if not kept and not block['r'] and dropped:
+        kept = [dropped[0]]
+    for a in kept:
         block['r'].append(a)
 
 n = 0
