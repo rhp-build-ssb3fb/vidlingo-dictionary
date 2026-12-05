@@ -351,7 +351,12 @@ class App : ApplicationContext
             g.FillEllipse(new SolidBrush(Color.FromArgb(52, 120, 246)), 1, 1, 30, 30);
             g.DrawString("A", new Font("Segoe UI", 14f, FontStyle.Bold), Brushes.White, 6, 4);
         }
-        tray.Icon = Icon.FromHandle(bmp.GetHicon());
+        try
+        {
+            tray.Icon = Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetEntryAssembly().Location);
+        }
+        catch { }
+        if (tray.Icon == null) tray.Icon = Icon.FromHandle(bmp.GetHicon());
         tray.Text = "VidLingo Dictionary v" + Ver;
         tray.Visible = true;
         tray.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) win.ShowMain(); };
