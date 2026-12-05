@@ -34,6 +34,15 @@ class Btn3D : Button
         if (!down) using (var pen = new Pen(Color.FromArgb(80, 255, 255, 255))) g.DrawLine(pen, 1, 1, Math.Max(1, Width - 3), 1);
         var rect = ClientRectangle;
         if (down) rect.Offset(1, 1);
+        if (Image != null)
+        {
+            // The icon buttons carry a picture instead of text; this control paints itself, so it
+            // has to draw the picture too.
+            var ir = new Rectangle((Width - Image.Width) / 2, (Height - Image.Height) / 2, Image.Width, Image.Height);
+            if (down) ir.Offset(1, 1);
+            g.DrawImage(Image, ir);
+            return;
+        }
         var fl = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
         if (TextAlign == ContentAlignment.MiddleLeft) { fl |= TextFormatFlags.Left; rect.X += 12; rect.Width -= 12; }
         else fl |= TextFormatFlags.HorizontalCenter;
@@ -346,9 +355,8 @@ class ResultView : Panel
                 if (IsPosWord(ln)) { pos = ln.Trim('[', ']', ' '); Cur(pos); continue; }
                 if (System.Text.RegularExpressions.Regex.IsMatch(ln, "^[A-Za-z][A-Za-z'\\-]*$"))
                 {
-                    // A line that is one bare word is a spelling of the head, not a meaning.
-                    var fb = Cur(pos);
-                    if (!fb.Forms.Contains(ln)) fb.Forms.Add(ln);
+                    // A line that is one bare word is a variant spelling from the source data
+                    // (watereth, wahter). It is neither a meaning nor a form a learner needs.
                     continue;
                 }
                 if (Util.IsArabic(ln))
@@ -389,9 +397,7 @@ class ResultView : Panel
         if (MainColor.HasValue && (c == CardWord || c == CardDef)) c = MainColor.Value;
         var f = CardFont(size, st);
         int w = Math.Max(40, innerW - indent);
-        var sz = wrap ? TextRenderer.MeasureText(t, f, new Size(w, 0), TextFormatFlags.WordBreak | (rtl ? TextFormatFlags.RightToLeft : 0))
-                      : TextRenderer.MeasureText(t, f, new Size(w, 0), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | (rtl ? TextFormatFlags.RightToLeft : 0));
-        var l = new Label { Text = t, Font = f, ForeColor = c, BackColor = CardBg, AutoSize = false, Width = w, Height = sz.Height + 3, Margin = new Padding(indent, 0, 0, 1) };
+        var l = new Label { Text = t, Font = f, ForeColor = c, BackColor = CardBg, AutoSize = true, MaximumSize = new Size(w, 0), Margin = new Padding(indent, 0, 0, 1) };
         if (rtl) l.RightToLeft = RightToLeft.Yes;
         l.MouseWheel += Wheel;
         if (parent != null) parent.Controls.Add(l);
@@ -600,7 +606,7 @@ class ResultView : Panel
 
         var syn = blocks.SelectMany(b => b.Syn).Distinct().Take(12).ToList();
         var ant = blocks.SelectMany(b => b.Ant).Distinct().Take(10).ToList();
-        var forms = blocks.SelectMany(b => b.Forms).Distinct().Take(12).ToList();
+        var forms = blocks.SelectMany(b => b.Forms).Distinct().Take(4).ToList();
         if (syn.Count > 0) { CL(card, "SYNONYMS", 9f, CardSection, FontStyle.Bold).Margin = new Padding(0, 10, 0, 3); CL(card, string.Join("  \u00B7  ", syn), 10.5f, ChipText); }
         if (ant.Count > 0) { CL(card, "ANTONYMS", 9f, CardSection, FontStyle.Bold).Margin = new Padding(0, 8, 0, 3); CL(card, string.Join("  \u00B7  ", ant), 10.5f, ChipText); }
         if (forms.Count > 0) { CL(card, "WORD FORMS", 9f, CardSection, FontStyle.Bold).Margin = new Padding(0, 8, 0, 3); CL(card, string.Join("  \u00B7  ", forms), 10.5f, ChipText); }
