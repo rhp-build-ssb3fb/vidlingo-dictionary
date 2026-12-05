@@ -85,11 +85,22 @@ jobs:
           $body | ForEach-Object { Write-Host $_ }
           Write-Host "self-test exit code: $code"
           if ($code -ne 0) { throw "self-test failed with exit code $code" }
+      - name: Render the screens offscreen
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force -Path out/render | Out-Null
+          & out/app/VidLingoDictionary.exe --render out/render *>&1 | Tee-Object -FilePath out/render-console.txt
+          Write-Host "render exit code: $LASTEXITCODE"
+          if (Test-Path out/render-console.txt) { Get-Content out/render-console.txt | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
+          Get-ChildItem out/render | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: selftest-dictionary
-          path: out/selftest-dictionary.txt
+          path: |
+            out/selftest-dictionary.txt
+            out/render/*.png
           if-no-files-found: warn
       - name: Installer (Inno Setup)
         shell: pwsh
@@ -155,6 +166,7 @@ jobs:
           $files = Get-ChildItem release | ForEach-Object { $_.FullName }
           $proof = @()
           if (Test-Path out/selftest-dictionary.txt) { $proof += (Resolve-Path out/selftest-dictionary.txt).Path }
+          if (Test-Path out/render) { $proof += (Get-ChildItem out/render -Filter *.png | ForEach-Object { $_.FullName }) }
           gh release view "v$env:VER" 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
             gh release upload "v$env:VER" $files --clobber
