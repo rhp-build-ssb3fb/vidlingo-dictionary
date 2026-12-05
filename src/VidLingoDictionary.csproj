@@ -7,6 +7,8 @@
     <AssemblyName>VidLingoDictionary</AssemblyName>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <LangVersion>latest</LangVersion>
+    <!-- Must stay false: the apps run on Arabic Windows (ar-EG) and culture-sensitive parsing must work. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
