@@ -688,8 +688,15 @@ class MainWindow : Form
         RebuildTabs();
     }
 
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        if ((ModifierKeys & Keys.Control) != 0) { Zoom(e.Delta > 0 ? 0.1 : -0.1); return; }
+        base.OnMouseWheel(e);
+    }
+
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (keyData == (Keys.Control | Keys.D0)) { view.Zoom = 1.0; S.Zoom = 1.0; S.Save(); if (cur != null) view.Render(cur); return true; }
         if (keyData == (Keys.Control | Keys.T)) { Select(0); NewTab(); return true; }
         if (keyData == (Keys.Control | Keys.M)) { SetCompact(!S.Compact); return true; }
         if (keyData == (Keys.Control | Keys.W)) { CloseTab(active); return true; }
@@ -877,7 +884,8 @@ class MainWindow : Form
 
     void OnDragEnter(object o, DragEventArgs e)
     {
-        e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        bool ok = e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.UnicodeText) || e.Data.GetDataPresent(DataFormats.Text);
+        e.Effect = ok ? DragDropEffects.Copy : DragDropEffects.None;
     }
 
     void CopyInto(string src)
@@ -893,16 +901,42 @@ class MainWindow : Form
     void OnDragDrop(object o, DragEventArgs e)
     {
         var files = e.Data.GetData(DataFormats.FileDrop) as string[];
-        if (files == null) return;
+        if (files == null || files.Length == 0)
+        {
+            // Text dragged from another program: look the word up.
+            string text = null;
+            try
+            {
+                if (e.Data.GetDataPresent(DataFormats.UnicodeText)) text = e.Data.GetData(DataFormats.UnicodeText) as string;
+                else if (e.Data.GetDataPresent(DataFormats.Text)) text = e.Data.GetData(DataFormats.Text) as string;
+            }
+            catch { }
+            if (string.IsNullOrWhiteSpace(text)) return;
+            var w = text.Trim();
+            int sp = w.IndexOfAny(new[] { ' ', '\t', '\r', '\n' });
+            if (sp > 0) w = w.Substring(0, sp);
+            if (w.Length > 80) w = w.Substring(0, 80);
+            Select(0);
+            SetBox(w);
+            DoSearch(false, true);
+            return;
+        }
+        bool installedPack = false;
         Directory.CreateDirectory(Dicts.DirPath);
         foreach (var f in files)
         {
             if (Directory.Exists(f)) { if (!S.DictFolders.Contains(f)) S.DictFolders.Add(f); }
+            else if (f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                try { Packs.InstallZip(f); installedPack = true; }
+                catch (Exception ex) { MessageBox.Show(this, "That zip could not be installed as a dictionary pack:\r\n\r\n" + ex.Message + "\r\n\r\nIt was copied into the dictionaries folder instead.", "Install pack", MessageBoxButtons.OK, MessageBoxIcon.Warning); CopyInto(f); }
+            }
             else CopyInto(f);
         }
         S.Save();
         reload();
         Select(2);
+        if (installedPack) { try { VidPack.Reopen(); reload(); } catch { } }
     }
 
     List<string[]> LoadSaved()
