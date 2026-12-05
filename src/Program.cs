@@ -282,13 +282,19 @@ class Popup : Form
         tr = r.Tr;
         if (!box.Focused) box.Text = r.Word;
         bSave.Text = "\u2605";
-        int n = r.Offline.Count + (r.Translation != null ? 1 : 0) + r.Defs.Count;
+        bool exactHead = r.Offline.Any(x => string.Equals((x.Head ?? "").Trim(), r.Word, StringComparison.OrdinalIgnoreCase));
+        int n = (exactHead ? r.Offline.Count(x => string.Equals((x.Head ?? "").Trim(), r.Word, StringComparison.OrdinalIgnoreCase)) : r.Offline.Count)
+                + (r.Translation != null ? 1 : 0) + r.Defs.Count;
         lblCount.Text = r.Loading ? "..." : n + (n == 1 ? " match" : " matches");
         scroll.SuspendLayout();
         flow.SuspendLayout();
         foreach (Control c in flow.Controls.Cast<Control>().ToList()) { flow.Controls.Remove(c); c.Dispose(); }
         if (!string.IsNullOrEmpty(r.Phonetic)) flow.Controls.Add(Mk(r.Phonetic + (r.Lemma != null ? "   (" + r.Lemma + ")" : ""), 10.5f, Dim));
-        foreach (var e in r.Offline)
+        // When the exact headword is there, show it and leave the look-alike spellings out:
+        // a list of twenty near-misses is not a lookup result.
+        var off = r.Offline;
+        bool exact = off.Any(x => string.Equals((x.Head ?? "").Trim(), r.Word, StringComparison.OrdinalIgnoreCase));
+        foreach (var e in exact ? off.Where(x => string.Equals((x.Head ?? "").Trim(), r.Word, StringComparison.OrdinalIgnoreCase)) : off)
         {
             flow.Controls.Add(Mk("\u2022 " + e.Head, 13f, HeadC, FontStyle.Bold));
             AddLines(e.Text);
