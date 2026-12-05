@@ -117,6 +117,9 @@ public static class Packs
     // A pack normally carries manifest.json. A catalog entry can also point at an upstream zip
     // (for example a StarDict dictionary): that zip has no manifest, so one is written from the
     // catalog entry and the dictionary files are kept as they are.
+    /// <summary>Set by the window so a duplicate pack can be mentioned to the user instead of silently replacing it.</summary>
+    public static Action<string> Warn;
+
     public static InstalledPack InstallZip(string zip, PackEntry entry = null, IProgress<double> progress = null)
     {
         PackManifest m = null;
@@ -145,6 +148,24 @@ public static class Packs
             var dest = Path.Combine(Root, safe);
             if (Directory.Exists(dest))
             {
+                // Warn when the same pack and version is already installed: installing it twice
+                // changes nothing, and he should know before it replaces what is there.
+                try
+                {
+                    var man = Path.Combine(dest, "manifest.json");
+                    if (File.Exists(man))
+                    {
+                        var prev = JsonSerializer.Deserialize<PackManifest>(File.ReadAllText(man));
+                        if (prev != null && string.Equals(prev.id, m.id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            bool sameVersion = string.Equals(prev.version ?? "", m.version ?? "", StringComparison.OrdinalIgnoreCase);
+                            Warn?.Invoke(sameVersion
+                                ? "This pack is already installed (" + m.id + " " + (m.version ?? "no version") + "). It will be replaced with the same version."
+                                : "This pack is already installed (" + m.id + " " + (prev.version ?? "no version") + "). It will be replaced with " + (m.version ?? "a new version") + ".");
+                        }
+                    }
+                }
+                catch { }
                 var old = Path.Combine(Path.GetTempPath(), "vldict-old-" + Guid.NewGuid().ToString("N"));
                 try { Directory.Move(dest, old); } catch { }
                 try { Directory.Move(tmp, dest); } catch (Exception ex) { throw new Exception("Could not replace the installed pack: " + ex.Message); }
