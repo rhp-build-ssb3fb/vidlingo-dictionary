@@ -947,12 +947,36 @@ public static class Dicts
                         while (r.Read())
                         {
                             if (r.IsDBNull(0) || r.IsDBNull(1)) continue;
-                            Add(m, Convert.ToString(r.GetValue(0)), Convert.ToString(r.GetValue(1)), name);
+                            string k0 = CellText(r.GetValue(0)), v0 = CellText(r.GetValue(1));
+                            if (k0 != null && v0 != null) Add(m, k0, v0, name);
                         }
                 }
             }
         }
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+    }
+
+    /// <summary>
+    /// Text of a column value. A blob column is only used when it really holds text: compressed
+    /// payloads (dict.db keeps zlib there) and binary data are skipped, which is what used to leak
+    /// a literal "System.Byte[]" into the entry pane.
+    /// </summary>
+    static string CellText(object v)
+    {
+        if (v == null || v is DBNull) return null;
+        string s = v as string;
+        if (s != null) return s;
+        byte[] b = v as byte[];
+        if (b != null)
+        {
+            if (b.Length == 0) return null;
+            if (b.Length > 1 && b[0] == 0x78 && (b[1] == 0x01 || b[1] == 0x9C || b[1] == 0xDA || b[1] == 0x5E)) return null;
+            string t;
+            try { t = System.Text.Encoding.UTF8.GetString(b); } catch { return null; }
+            foreach (var ch in t) if (ch < 0x09) return null;
+            return t;
+        }
+        return Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     static void EnsureBuiltin()
