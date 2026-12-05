@@ -1739,6 +1739,15 @@ class MainWindow : Form
         tbTts.Location = new Point(220, 764); tbTts.Width = 420;
         pSet.Controls.Add(tbTts);
         pSet.Controls.Add(new Label { Text = "Order: audio folder, online audio, external command, then the Windows voice. In the command, {word} is replaced by the word, for example: mytts.exe --say {word}", Location = new Point(24, 800), Size = new Size(640, 44), ForeColor = Dim });
+        // One-file backup: words with their states, settings, lists and review data.
+        pSet.Controls.Add(new Label { Text = "Backup", Location = new Point(24, 848), AutoSize = true, ForeColor = Dim, Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
+        var bBak = Btn("Back up everything...", 190, (o, e) => BackupAll(), "Save every saved word with its state, your settings, the saved-words list, history and review data into one file you can keep or move to another PC");
+        bBak.Location = new Point(24, 872);
+        pSet.Controls.Add(bBak);
+        var bRes = Btn("Restore backup...", 190, (o, e) => RestoreBackup(), "Merge a backup file back in. Nothing is deleted and the newer copy of each word wins");
+        bRes.Location = new Point(222, 872);
+        pSet.Controls.Add(bRes);
+        pSet.Controls.Add(new Label { Text = "The backup is one file with your saved words, their states, settings, history and review data. Restoring merges it in and never deletes anything.", Location = new Point(24, 906), Size = new Size(700, 40), ForeColor = Dim });
         tt.SetToolTip(cbTheme, "Dark, Light, Verbace-like or your own colours");
         tt.SetToolTip(cbVoice, "Which installed Windows voice pronounces words");
         tt.SetToolTip(nudRate, "Windows voice speed, -10 slow to 10 fast");
@@ -1767,6 +1776,39 @@ class MainWindow : Form
         tt.SetToolTip(cbTr, "Needs online sources on. Sends text to MyMemory");
         tt.SetToolTip(cbAuto, "Speak the word after you press Enter or stop typing");
         tt.SetToolTip(cbCompact, "Small window with search and results only");
+    }
+
+    void BackupAll()
+    {
+        using (var d = new SaveFileDialog { Filter = "VidLingo backup (*.vlbak)|*.vlbak|JSON (*.json)|*.json", FileName = "vidlingo-backup-" + DateTime.Now.ToString("yyyy-MM-dd") + ".vlbak" })
+        {
+            if (d.ShowDialog(this) != DialogResult.OK) return;
+            try
+            {
+                int n = Backup.Make(d.FileName, S);
+                MessageBox.Show(this, "Backup written to:\r\n" + d.FileName + "\r\n\r\n" + n + " saved words with their states, your settings, the saved-words list, history and review data.", "Backup");
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Backup failed"); }
+        }
+    }
+
+    void RestoreBackup()
+    {
+        using (var d = new OpenFileDialog { Filter = "VidLingo backup (*.vlbak;*.json)|*.vlbak;*.json|All files (*.*)|*.*" })
+        {
+            if (d.ShowDialog(this) != DialogResult.OK) return;
+            if (MessageBox.Show(this, "Restore from\r\n" + d.FileName + "\r\n\r\nWords are merged, so each word keeps whichever copy was changed last. Settings are replaced by the backup's. Nothing is deleted.", "Restore backup", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            try
+            {
+                Settings restored;
+                var report = Backup.Restore(d.FileName, S, out restored);
+                loading = true; LoadSettings(); loading = false;
+                try { Th.Apply(S.Theme, S.CustomBg, S.CustomAccent); } catch { }
+                try { if (cur != null) view.Render(cur); } catch { }
+                MessageBox.Show(this, report + "\r\n\r\nRestart VidLingo Dictionary so every restored setting takes effect.", "Restore backup");
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Restore failed"); }
+        }
     }
 
     void PickColors()
