@@ -275,27 +275,41 @@ public static class Selftest
     {
         Directory.CreateDirectory(outDir);
         int failures = 0;
+        void Mark(string stage)
+        {
+            Console.WriteLine("render marker: " + stage);
+            Console.Out.Flush();
+            try { File.AppendAllText(Path.Combine(outDir, "render-markers.txt"), stage + Environment.NewLine); } catch { }
+        }
+        Mark("start");
         try { Dicts.Load(); } catch { }
+        Mark("dictionaries loaded");
         foreach (var width in new[] { 980, 600 })
         {
             try
             {
+                Mark("window " + width + ": constructing");
                 var f = new MainWindow(Settings.Load(), () => { }, () => { }, r => { }, r => { }, z => { });
                 f.Width = width;
                 f.Height = 720;
                 f.StartPosition = FormStartPosition.Manual;
                 f.Location = new Point(-20000, -20000);
                 f.ShowInTaskbar = false;
+                Mark("window " + width + ": showing");
                 f.Show();
                 Application.DoEvents();
+                Mark("window " + width + ": looking up");
                 try { f.Lookup("water"); } catch { }
                 Application.DoEvents();
-                if (width == 980) RenderCompact(f, outDir);
+                Mark("window " + width + ": looked up");
+                if (width == 980) { Mark("compact: card mode"); RenderCompact(f, outDir); Mark("compact: done"); }
+                Mark("window " + width + ": drawing");
                 var bmp = new Bitmap(f.Width, f.Height);
                 f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
                 string path = Path.Combine(outDir, "dictionary-" + width + ".png");
                 bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
                 Console.WriteLine("rendered " + path + " (" + new FileInfo(path).Length + " bytes)");
+                Mark("window " + width + ": saved " + path);
                 f.Close();
             }
             catch (Exception ex)
@@ -304,11 +318,13 @@ public static class Selftest
                 Console.WriteLine("render failed at " + width + ": " + ex.GetType().Name + ": " + ex.Message);
             }
         }
-        static void RenderCompact(MainWindow f, string outDir)
+        void RenderCompact(MainWindow f, string outDir)
         {
             try
             {
+                Mark("compact: setting mode");
                 f.SelfTestCardMode("compact");
+                Mark("compact: mode set");
                 Application.DoEvents();
                 var bmp = new Bitmap(f.Width, f.Height);
                 f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
