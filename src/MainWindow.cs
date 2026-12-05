@@ -501,7 +501,13 @@ class MainWindow : Form
     readonly Action<Result> speak, save;
     readonly Action<double> zoomChanged;
     readonly Panel pDict = new Panel(), pDicts = new Panel(), pSet = new Panel();
-    readonly Button[] nav = new Button[4];
+    readonly Panel[] navBox = new Panel[4];
+    readonly Label[] navIcon = new Label[4];
+    readonly Label[] navText = new Label[4];
+    Panel navHost; Label lblTitle; Button btnGear;
+    static readonly string[] navNames = { "Dictionary", "History", "Dictionaries", "Settings" };
+    static readonly string[] navGlyphs = { "\uE721", "\uE81C", "\uE8F1", "\uE713" };
+    static readonly string[] navTips = { "Look up words and read definitions (Ctrl+T opens a new tab)", "Words you searched before", "Manage dictionaries and watched folders", "Hover, language and other options" };
     readonly Panel pHist = new Panel();
     readonly ListView lvh = new ListView();
     readonly TextBox boxh = new TextBox();
@@ -650,8 +656,8 @@ class MainWindow : Form
     void BuildNav()
     {
         strip = new Panel { Dock = DockStyle.Top, Height = 26, BackColor = Side, Cursor = Cursors.SizeAll };
-        var title = new Label { Text = "\u2261  VidLingo Dictionary v" + App.Ver, ForeColor = Dim, Location = new Point(10, 4), AutoSize = true, Font = new Font("Segoe UI", 9f) };
-        strip.Controls.Add(title);
+        var title = new Label { Text = "VidLingo Dictionary v" + App.Ver, ForeColor = Th.Accent, Location = new Point(10, 5), AutoSize = true, Font = new Font("Segoe UI Semibold", 9f) };
+        lblTitle = title;
         MouseEventHandler drag = (o, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, 2, 0); } };
         strip.MouseDown += drag;
         title.MouseDown += drag;
@@ -680,20 +686,34 @@ class MainWindow : Form
         gear.Click += (o, e) => Select(3);
         tt.SetToolTip(gear, "Settings");
         strip.Controls.Add(gear);
-        side = new Panel { Dock = DockStyle.Top, Height = 26, BackColor = Bg };
-        var names = new[] { "Dictionary", "History", "Dictionaries", "Settings" };
+        // Menus sit on the same line as the drag handle, in small text, so the chrome stays compact.
+        // When the window gets narrow the text drops out and only the icons remain.
+        side = new Panel { Dock = DockStyle.Top, Height = 0, BackColor = Bg };
+        navHost = new Panel { Dock = DockStyle.Left, Width = 470, BackColor = Side, Cursor = Cursors.SizeAll };
+        navHost.MouseDown += drag;
+        navHost.Controls.Add(title);
         for (int i = 0; i < 4; i++)
         {
             int k = i;
-            var b = new Button { Text = names[i], Location = new Point(6 + i * 104, 1), Size = new Size(100, 24), FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Bg, Font = new Font("Segoe UI", 9f) };
-            b.FlatAppearance.BorderSize = 0;
-            b.Click += (o, e) => Select(k);
-            nav[i] = b;
-            tt.SetToolTip(b, new[] { "Look up words and read definitions (Ctrl+T opens a new tab)", "Words you searched before", "Manage dictionaries and watched folders", "Hover, language and other options" }[i]);
-            side.Controls.Add(b);
+            var box = new Panel { BackColor = Side, Cursor = Cursors.Hand, Size = new Size(80, 24) };
+            var ic = new Label { Text = navGlyphs[i], Font = new Font("Segoe MDL2 Assets", 10f), ForeColor = Th.UiText, BackColor = Side, Size = new Size(20, 20), Location = new Point(3, 2), TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand };
+            var tx = new Label { Text = navNames[i], Font = new Font("Segoe UI", 8.5f), ForeColor = Th.UiText, BackColor = Side, Size = new Size(50, 20), Location = new Point(23, 2), TextAlign = ContentAlignment.MiddleLeft, Cursor = Cursors.Hand };
+            box.Controls.Add(ic); box.Controls.Add(tx);
+            EventHandler click = (o, e) => Select(k);
+            box.Click += click; ic.Click += click; tx.Click += click;
+            EventHandler enter = (o, e) => { if (box.BackColor != Color.FromArgb(52, 120, 246)) box.BackColor = Th.Tool; };
+            EventHandler leave = (o, e) => { if (box.BackColor != Color.FromArgb(52, 120, 246)) box.BackColor = Side; };
+            box.MouseEnter += enter; box.MouseLeave += leave;
+            ic.MouseEnter += enter; ic.MouseLeave += leave;
+            tx.MouseEnter += enter; tx.MouseLeave += leave;
+            navBox[i] = box; navIcon[i] = ic; navText[i] = tx;
+            tt.SetToolTip(box, navTips[i]); tt.SetToolTip(ic, navTips[i]); tt.SetToolTip(tx, navTips[i]);
+            navHost.Controls.Add(box);
         }
-        side.Controls.Add(lblStatus);
-        side.Resize += (o, e) => PlaceStatus();
+        strip.Controls.Add(navHost);
+        strip.Controls.Add(lblStatus);
+        strip.Resize += (o, e) => { PlaceStatus(); LayoutNav(); };
+        LayoutNav();
         tb = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 30, BackColor = Th.Tool, Padding = new Padding(6, 2, 0, 0), WrapContents = false };
         starBtn = Btn("\u2606", 30, (o, e) => { if (cur != null) { save(cur); RefreshStar(); } }, "Save this word to your favourites");
         tb.Controls.Add(Btn("\U0001F50D", 30, (o, e) => Select(0), "Dictionary: search and read definitions"));
@@ -706,9 +726,7 @@ class MainWindow : Form
         tb.Controls.Add(Btn("\u2699", 30, (o, e) => Select(3), "Settings"));
         tb.Controls.Add(Btn("A\u2212", 32, (o, e) => Zoom(-0.15), "Smaller text"));
         tb.Controls.Add(Btn("A+", 32, (o, e) => Zoom(0.15), "Bigger text"));
-        Controls.Add(side);
         Controls.Add(tb);
-        BuildHeader();
         Controls.Add(strip);
     }
 
@@ -745,7 +763,14 @@ class MainWindow : Form
     void Select(int i)
     {
         pDict.Visible = i == 0; pHist.Visible = i == 1; pDicts.Visible = i == 2; pSet.Visible = i == 3; pSaved.Visible = i == 4; pQuiz.Visible = i == 5;
-        for (int k = 0; k < 4; k++) { nav[k].BackColor = k == i ? Color.FromArgb(52, 120, 246) : Bg; nav[k].ForeColor = k == i ? Color.White : Th.UiText; }
+        for (int k = 0; k < 4; k++)
+        {
+            if (navBox[k] == null) continue;
+            bool on = k == i;
+            navBox[k].BackColor = on ? Color.FromArgb(52, 120, 246) : Side;
+            if (navIcon[k] != null) { navIcon[k].BackColor = navBox[k].BackColor; navIcon[k].ForeColor = on ? Color.White : Th.UiText; }
+            if (navText[k] != null) { navText[k].BackColor = navBox[k].BackColor; navText[k].ForeColor = on ? Color.White : Th.UiText; }
+        }
         if (i == 4) RefreshSaved();
         if (i == 5) NewQuestion();
         if (i == 1) RefreshHist();
@@ -760,9 +785,43 @@ class MainWindow : Form
         PlaceStatus();
     }
 
+    // Wide: icon + text side by side. Narrow: icons only, text hidden.
+    void LayoutNav()
+    {
+        try
+        {
+            if (navHost == null) return;
+            bool iconsOnly = strip.Width < 780;
+            int x = 10;
+            if (lblTitle != null)
+            {
+                lblTitle.Visible = !iconsOnly && strip.Width >= 620;
+                if (lblTitle.Visible) x = 10 + lblTitle.Width + 16;
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                if (navBox[i] == null) continue;
+                bool show = !iconsOnly;
+                navText[i].Visible = show;
+                if (show)
+                {
+                    int tw = TextRenderer.MeasureText(navNames[i], navText[i].Font).Width;
+                    navText[i].Size = new Size(tw + 2, 20);
+                    navBox[i].Size = new Size(23 + tw + 9, 24);
+                }
+                else navBox[i].Size = new Size(28, 24);
+                navBox[i].Location = new Point(x, 1);
+                x += navBox[i].Width + 2;
+            }
+            int room = Math.Max(28, strip.Width - 200);
+            navHost.Width = Math.Min(x + 4, room);
+        }
+        catch { }
+    }
+
     void PlaceStatus()
     {
-        try { lblStatus.Location = new Point(Math.Max(0, side.Width - lblStatus.Width - 14), 6); } catch { }
+        try { lblStatus.Visible = strip.Width > 900; lblStatus.Location = new Point(Math.Max(180, strip.Width - lblStatus.Width - 210), 7); } catch { }
     }
 
     public void ShowPacks()
