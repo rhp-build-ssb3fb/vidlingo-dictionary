@@ -512,7 +512,23 @@ class App : ApplicationContext
         try
         {
             Directory.CreateDirectory(Settings.Dir);
-            string meaning = r.Translation ?? (r.Offline.Count > 0 ? r.Offline[0].Text : (r.Defs.Count > 0 ? r.Defs[0].Text : ""));
+            string meaning = r.Translation;
+            if (string.IsNullOrEmpty(meaning) && r.Offline.Count > 0)
+            {
+                // The first Arabic meaning of the entry is what the saved-words list should show.
+                string english = null;
+                foreach (var raw in (r.Offline[0].Text ?? "").Split('\n'))
+                {
+                    var ln = raw.Trim();
+                    if (ln.Length == 0) continue;
+                    if (ln[0] == '/' || ln[0] == '[' || ln.StartsWith("- ") || ln.StartsWith("ex:") || ln.StartsWith("syn:") || ln.StartsWith("ant:") || ln.StartsWith("forms:")) continue;
+                    if (Util.IsArabic(ln)) { meaning = ln; break; }
+                    if (english == null) english = ln;
+                }
+                if (string.IsNullOrEmpty(meaning)) meaning = english;
+            }
+            if (string.IsNullOrEmpty(meaning) && r.Defs.Count > 0) meaning = r.Defs[0].Text;
+            if (meaning == null) meaning = "";
             var sf = Path.Combine(Settings.Dir, "saved.tsv");
             bool have = File.Exists(sf) && File.ReadLines(sf).Any(l => l.TrimStart('\uFEFF').Split('\t')[0].Equals(r.Word, StringComparison.OrdinalIgnoreCase));
             if (!have) File.AppendAllText(sf, r.Word + "\t" + meaning.Replace("\n", " ") + "\t" + DateTime.Now.ToString("yyyy-MM-dd") + "\r\n", new System.Text.UTF8Encoding(true));
