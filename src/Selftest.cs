@@ -345,6 +345,35 @@ public static class Selftest
 
         Lines.Add("");
         Lines.Add(_fail == 0 ? "RESULT: PASS (no failures)" : "RESULT: FAIL (" + _fail + " failing)");
+        Check("mdx: a sample .mdx reads back as cards, tags and stylesheet gone", () =>
+        {
+            string p = Path.Combine(_dir, "sample.mdx");
+            VidLingo.Mdx.WriteSample(p);
+            var list = VidLingo.Mdx.Read(p, "sample");
+            RequireEq(list.Count, 4, "cards (five keys, one of them an exact duplicate)");
+            var noun = list.FirstOrDefault(e => e.Head == "book" && e.Text.Contains("noun"));
+            Require(noun != null, "the Cambridge-shaped entry did not convert");
+            Require(noun.Text.Contains("كِتاب"), "the Arabic meaning is missing from the Cambridge-shaped entry");
+            Require(noun.Text.Contains("- a set of printed pages"), "the definition is missing");
+            Require(noun.Text.Contains("ex: a book about birds"), "the example is missing");
+            Require(!noun.Text.Contains("<") && !noun.Text.Contains("stylesheet") && !noun.Text.Contains("css"), "html or the stylesheet link leaked into the card");
+            var maw = list.FirstOrDefault(e => e.Head == "run");
+            Require(maw != null && maw.Text.StartsWith("v. - n."), "the Al-Mawrid-shaped entry lost its part of speech");
+            Require(maw.Text.Contains("يَجْري"), "the Al-Mawrid-shaped entry lost its Arabic");
+            var pr = list.FirstOrDefault(e => e.Head == "سلام");
+            Require(pr != null && pr.Text.StartsWith("سَلام"), "the proz-shaped entry did not put the Arabic first");
+        });
+
+        Check("mdx: the same headword is one card with both senses, an exact repeat is dropped", () =>
+        {
+            string p = Path.Combine(_dir, "sample.mdx");
+            var list = VidLingo.Mdx.Read(p, "sample");
+            RequireEq(list.Count(e => e.Head == "book"), 2, "senses kept for book");
+            var r = new Result { Word = "book", Offline = list.Where(e => e.Head == "book").ToList() };
+            var seen = new HashSet<string>();
+            foreach (var e in r.Offline) Require(seen.Add(e.Text), "the same sense was stored twice");
+        });
+
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath)));
@@ -435,39 +464,13 @@ public static class Selftest
         }
         catch (Exception ex) { failures++; Console.WriteLine("FAIL icons: " + ex.GetType().Name + ": " + ex.Message); }
 
-        Check("mdx: a sample .mdx reads back as cards, tags and stylesheet gone", () =>
-        {
-            string p = Path.Combine(_dir, "sample.mdx");
-            VidLingo.Mdx.WriteSample(p);
-            var list = VidLingo.Mdx.Read(p, "sample");
-            RequireEq(list.Count, 4, "cards (five keys, one of them an exact duplicate)");
-            var noun = list.FirstOrDefault(e => e.Head == "book" && e.Text.Contains("noun"));
-            Require(noun != null, "the Cambridge-shaped entry did not convert");
-            Require(noun.Text.Contains("كِتاب"), "the Arabic meaning is missing from the Cambridge-shaped entry");
-            Require(noun.Text.Contains("- a set of printed pages"), "the definition is missing");
-            Require(noun.Text.Contains("ex: a book about birds"), "the example is missing");
-            Require(!noun.Text.Contains("<") && !noun.Text.Contains("stylesheet") && !noun.Text.Contains("css"), "html or the stylesheet link leaked into the card");
-            var maw = list.FirstOrDefault(e => e.Head == "run");
-            Require(maw != null && maw.Text.StartsWith("v. - n."), "the Al-Mawrid-shaped entry lost its part of speech");
-            Require(maw.Text.Contains("يَجْري"), "the Al-Mawrid-shaped entry lost its Arabic");
-            var pr = list.FirstOrDefault(e => e.Head == "سلام");
-            Require(pr != null && pr.Text.StartsWith("سَلام"), "the proz-shaped entry did not put the Arabic first");
-        });
-
-        Check("mdx: the same headword is one card with both senses, an exact repeat is dropped", () =>
-        {
-            string p = Path.Combine(_dir, "sample.mdx");
-            var list = VidLingo.Mdx.Read(p, "sample");
-            RequireEq(list.Count(e => e.Head == "book"), 2, "senses kept for book");
-            var r = new Result { Word = "book", Offline = list.Where(e => e.Head == "book").ToList() };
-            var seen = new HashSet<string>();
-            foreach (var e in r.Offline) Require(seen.Add(e.Text), "the same sense was stored twice");
-        });
-
         try
         {
             // A picture of a card built from the sample .mdx, so the mdx path has a screen as well.
-            string sp = Path.Combine(_dir, "sample.mdx");
+            string mdir = Path.Combine(Path.GetTempPath(), "vidlingo-mdx-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(mdir);
+            string sp = Path.Combine(mdir, "sample.mdx");
+            VidLingo.Mdx.WriteSample(sp);
             var sl = VidLingo.Mdx.Read(sp, "sample");
             using (var pop = new Popup())
             {
