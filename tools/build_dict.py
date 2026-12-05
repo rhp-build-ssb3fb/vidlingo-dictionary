@@ -228,6 +228,7 @@ with open(kaikki, encoding='utf-8', errors='ignore') as f:
                 aud_of[w] = s['mp3_url']
         for s in d.get('senses', []):
             gl = s.get('glosses') or []
+            keep_ar = False
             if gl and len(block['g']) < 4 and gl[-1] not in block['g'] and len(gl[-1]) < 220:
                 block['g'].append(gl[-1])
                 # keep each sense's own labels so the card can rank a common sense above an
@@ -239,16 +240,23 @@ with open(kaikki, encoding='utf-8', errors='ignore') as f:
                 if low.startswith('the aforementioned') or low.startswith('as above'):
                     tg.append('reference')
                 block.setdefault('gt', []).append(tg)
+                # The Arabic line is built from the senses the card actually shows. Reading every
+                # sense's translations is what put the mudpuppy's Arabic on a card about water.
+                keep_ar = not tg and len(block['g']) <= 3
             for ex in s.get('examples', []):
                 if ex.get('type', 'example') == 'example' and 15 <= len(ex.get('text', '')) <= 140 and len(block['e']) < 2 and ex['text'] not in block['e']:
                     block['e'].append(ex['text'])
-            for t in s.get('translations', []):
-                take_trans(block, w, [t])
+            if keep_ar:
+                for t in s.get('translations', []):
+                    take_trans(block, w, [t])
             for k, dst in (('synonyms', 's'), ('antonyms', 'n')):
                 for x in s.get(k, []):
                     if x.get('word') and x['word'] not in block[dst] and len(block[dst]) < 8:
                         block[dst].append(x['word'])
-        take_trans(block, w, d.get('translations', []))
+        # The entry-level table is only a fallback: when the shown senses gave no Arabic, use it
+        # rather than leave the line empty.
+        if not block['r']:
+            take_trans(block, w, d.get('translations', []))
         for k, dst in (('synonyms', 's'), ('antonyms', 'n')):
             for x in d.get(k, []):
                 if x.get('word') and x['word'] not in block[dst] and len(block[dst]) < 8:
