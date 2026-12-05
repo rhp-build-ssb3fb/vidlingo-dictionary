@@ -27,6 +27,15 @@ public static class VidPack
     {
         yield return Path.Combine(DataDir, "dicts", "dict.db");
         yield return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "dicts", "dict.db");
+        // the shared packs folder both VidLingo apps read
+        string shared = null;
+        try { shared = Packs.Root; } catch { }
+        if (!string.IsNullOrEmpty(shared))
+        {
+            string[] subs = new string[0];
+            try { subs = Directory.GetDirectories(shared); } catch { }
+            foreach (var d in subs) yield return Path.Combine(d, "dict.db");
+        }
         // reuse the pack if VidLingo itself already installed it
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VidLingo", "packs", "dict", "dict.db");
     }
