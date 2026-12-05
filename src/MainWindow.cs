@@ -90,6 +90,8 @@ public class Blk
     public string Pos = "";
     public List<string> Ar = new List<string>();
     public List<string> Gl = new List<string>();
+    // Senses the pack tagged archaic, obsolete or figurative: kept, but shown behind a control.
+    public List<KeyValuePair<string, string>> More = new List<KeyValuePair<string, string>>();
     public List<string> Ex = new List<string>();
     public List<string> Syn = new List<string>();
     public List<string> Ant = new List<string>();
@@ -351,6 +353,17 @@ class ResultView : Panel
                 if (low.StartsWith("forms:")) { Cur(pos).Forms.AddRange(SplitList(ln.Substring(6))); continue; }
                 if (low.StartsWith("ex:")) { Cur(pos).Ex.Add(ln.Substring(3).Trim()); continue; }
                 if (ln.Length > 1 && ln[0] == '/' && ln[ln.Length - 1] == '/') continue;
+                if (ln.Length > 3 && ln[0] == '-' && ln[1] == ' ' && ln[2] == '[')
+                {
+                    // "- [archaic] text": a labelled sense, kept out of the main list.
+                    int close = ln.IndexOf(']');
+                    if (close > 3)
+                    {
+                        var tag = ln.Substring(3, close - 3).Trim();
+                        var body = ln.Substring(close + 1).Trim();
+                        if (body.Length > 0) { Cur(pos).More.Add(new KeyValuePair<string, string>(tag, body)); continue; }
+                    }
+                }
                 if (ln.StartsWith("- ")) { Cur(pos).Gl.Add(ln.Substring(2).Trim()); continue; }
                 if (IsPosWord(ln)) { pos = ln.Trim('[', ']', ' '); Cur(pos); continue; }
                 if (System.Text.RegularExpressions.Regex.IsMatch(ln, "^[A-Za-z][A-Za-z'\\-]*$"))
@@ -495,6 +508,10 @@ class ResultView : Panel
         return n;
     }
 
+    /// <summary>Tagged senses the last render put behind the control, and how many a click revealed.</summary>
+    public int LastMoreCount;
+    public int LastMoreOpened;
+
     // A layout that re-enters Render is a stack overflow with no trace, so count the depth and
     // turn it into an ordinary exception that names the problem.
     [ThreadStatic] static int _depth;
@@ -519,6 +536,8 @@ class ResultView : Panel
         BackColor = Th.Bg; flow.BackColor = Th.Bg;
         SuspendLayout();
         flow.SuspendLayout();
+        LastMoreCount = 0;
+        LastMoreOpened = 0;
         foreach (Control c in flow.Controls.Cast<Control>().ToList()) { flow.Controls.Remove(c); c.Dispose(); }
         if (r.Loading)
         {
@@ -596,6 +615,27 @@ class ResultView : Panel
             foreach (var g in b.Gl.Distinct(StringComparer.OrdinalIgnoreCase).Take(maxDefs)) CL(card, "\u2022 " + g, 10.5f, CardDef);
             if (Mode == "compact") continue;
             foreach (var g in b.Gl.Distinct(StringComparer.OrdinalIgnoreCase).Skip(maxDefs).Take(4)) CL(card, "\u2022 " + g, 10.5f, CardDef);
+            if (b.More.Count > 0)
+            {
+                // Ranked below the common senses: a marked sense is one click away, not on the card.
+                var hidden = new List<Control>();
+                var link = CL(card, "more senses (" + b.More.Count + ")", 9f, CardSection, FontStyle.Bold);
+                link.Cursor = Cursors.Hand;
+                LastMoreCount += b.More.Count;
+                foreach (var m in b.More)
+                {
+                    var hl = CL(card, "\u2022 " + m.Value + "  \u00B7 " + m.Key, 10.5f, CardPos);
+                    hl.Visible = false;
+                    hidden.Add(hl);
+                }
+                link.Click += (o, e) =>
+                {
+                    foreach (var h in hidden) h.Visible = true;
+                    LastMoreOpened += hidden.Count;
+                    link.Visible = false;
+                    card.PerformLayout();
+                };
+            }
         }
         if (Mode == "compact")
         {
