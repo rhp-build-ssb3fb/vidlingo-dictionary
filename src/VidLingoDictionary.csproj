@@ -19,6 +19,7 @@
   </PropertyGroup>
   <ItemGroup>
     <None Update="app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="icons.b64" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System.Net.Http" />
