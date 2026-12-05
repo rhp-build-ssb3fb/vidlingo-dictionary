@@ -19,11 +19,15 @@ Free, open-source English-Arabic dictionary for Windows 10/11. Look up a word **
 
 ## Install
 
-1. Download `VidLingoDictionary-Setup-v1.1.0.exe` from the releases page and run it. Needs .NET Framework 4.8, which is part of Windows 10 (version 1903 and later) and Windows 11.
-2. On first run the app offers to download the offline dictionary data (about 26 MB). You can also download `vidlingo-dictionary-1.1.0.zip` from the releases page and use **Install from zip...** on the Dictionaries tab.
+1. Download `VidLingoDictionary-Setup-v1.2.0.exe` from the releases page and run it. Needs .NET Framework 4.8, which is part of Windows 10 (version 1903 and later) and Windows 11.
+2. On first run the app offers to download the offline dictionary data (about 26 MB). You can also download `vidlingo-dictionary-1.2.0.zip` from the releases page and use **Install from zip...** on the Dictionaries tab.
 3. Hold **Ctrl** and rest the mouse on a word to look it up.
 
-The portable zip (`VidLingoDictionary-v1.1.0-win-x64-portable.zip`) needs no installer: unzip anywhere and run `VidLingoDictionary.exe`.
+The portable zip (`VidLingoDictionary-v1.2.0-win-x64-portable.zip`) needs no installer: unzip anywhere and run `VidLingoDictionary.exe`.
+
+## The word card
+
+The word card follows the VidLingo video player: a small ENGLISH to ARABIC tab, a dark rounded card, the word with a pronounce button, the word chip and the IPA, then one section per part of speech, with the Arabic meanings in bold and the English definitions under them, followed by examples, synonyms, antonyms and word forms. Ctrl + mouse wheel zooms, Ctrl+0 resets.
 
 ## Dictionary packs (shared with HoverDict)
 
