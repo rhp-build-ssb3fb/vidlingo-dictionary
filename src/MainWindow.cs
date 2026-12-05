@@ -318,6 +318,13 @@ class ResultView : Panel
                 if (ln.Length > 1 && ln[0] == '/' && ln[ln.Length - 1] == '/') continue;
                 if (ln.StartsWith("- ")) { Cur(pos).Gl.Add(ln.Substring(2).Trim()); continue; }
                 if (IsPosWord(ln)) { pos = ln.Trim('[', ']', ' '); Cur(pos); continue; }
+                if (System.Text.RegularExpressions.Regex.IsMatch(ln, "^[A-Za-z][A-Za-z'\\-]*$"))
+                {
+                    // A line that is one bare word is a spelling of the head, not a meaning.
+                    var fb = Cur(pos);
+                    if (!fb.Forms.Contains(ln)) fb.Forms.Add(ln);
+                    continue;
+                }
                 if (Util.IsArabic(ln))
                 {
                     var b = Cur(pos);
