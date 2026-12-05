@@ -28,6 +28,14 @@ The portable zip (`VidLingoDictionary-v1.2.0-win-x64-portable.zip`) needs no ins
 ## Saved words and the shared list
 Saved words and their state (Known, Review later, Don't learn, Special) live in one file that VidLingo, VidLingo Dictionary and HoverDict all read and write: `%APPDATA%\VidLingoDictionaries\shared-vocab.json`. A word saved or marked in one app shows up, with its colour, in the others. Words already saved in each app are imported automatically on first run, nothing is lost, and the file is written safely (temporary file, then replace) with last write winning.
 
+## Backup, restore and moving to another PC
+
+**Settings > Back up everything...** writes one file (`.vlbak`, plain JSON) holding every saved word with its state, your settings, the saved-words list, the search history and the review data. **Restore backup...** merges a backup back in: each word keeps whichever copy was changed last, the saved-words and history lists are merged line by line, settings come from the backup, and nothing is ever deleted. Restoring into a fresh install is how you move everything to another PC.
+
+## Adding your own dictionaries
+
+Drag dictionary files or whole folders onto the window, or use **Dictionaries > Choose folder...** to watch any folder on the device: it is scanned together with all its subfolders and reloaded when files change. **Add dictionary...** copies single files into the app's own folder, and a `.zip` dropped on the window installs as a dictionary pack.
+
 ## The word card
 
 The word card follows the VidLingo video player: a small ENGLISH to ARABIC tab, a dark rounded card, the word with a pronounce button, the word chip and the IPA, then one section per part of speech, with the Arabic meanings in bold and the English definitions under them, followed by examples, synonyms, antonyms and word forms. Ctrl + mouse wheel zooms, Ctrl+0 resets.
