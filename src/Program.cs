@@ -517,6 +517,7 @@ class App : ApplicationContext
         try
         {
             Directory.CreateDirectory(Settings.Dir);
+            try { SharedVocab.Update(r.Word, "en", x => { x.Saved = true; }); } catch { }
             string meaning = r.Translation;
             if (string.IsNullOrEmpty(meaning) && r.Offline.Count > 0)
             {
