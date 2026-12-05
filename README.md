@@ -25,6 +25,9 @@ Free, open-source English-Arabic dictionary for Windows 10/11. Look up a word **
 
 The portable zip (`VidLingoDictionary-v1.2.0-win-x64-portable.zip`) needs no installer: unzip anywhere and run `VidLingoDictionary.exe`.
 
+## Saved words and the shared list
+Saved words and their state (Known, Review later, Don't learn, Special) live in one file that VidLingo, VidLingo Dictionary and HoverDict all read and write: `%APPDATA%\VidLingoDictionaries\shared-vocab.json`. A word saved or marked in one app shows up, with its colour, in the others. Words already saved in each app are imported automatically on first run, nothing is lost, and the file is written safely (temporary file, then replace) with last write winning.
+
 ## The word card
 
 The word card follows the VidLingo video player: a small ENGLISH to ARABIC tab, a dark rounded card, the word with a pronounce button, the word chip and the IPA, then one section per part of speech, with the Arabic meanings in bold and the English definitions under them, followed by examples, synonyms, antonyms and word forms. Ctrl + mouse wheel zooms, Ctrl+0 resets.
