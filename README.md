@@ -1,0 +1,36 @@
+# VidLingo Dictionary
+
+Free, open-source English-Arabic dictionary for Windows 10/11. Look up a word **anywhere on your screen** by hovering over it, or search as you type. Works offline.
+
+**UNTESTED on Windows.** The builds on the releases page are produced by GitHub Actions and have never been run on a real Windows machine. Please test and report problems.
+
+## What it does
+
+- **Hover lookup, system wide.** Hold Ctrl (or Alt, Shift, or nothing at all - your choice) and rest the mouse on a word in any program: browser, PDF, video subtitle, chat. A popup opens next to the cursor with the meaning, definitions, examples, synonyms, antonyms and word forms. The word on screen is read with the Windows OCR engine, so it works with text that cannot be selected.
+- **Offline English-Arabic and Arabic-English.** Arabic meaning for English words, English meaning for Arabic words, with pronunciation (IPA), examples, synonyms, antonyms and word forms. The data comes from Wiktionary, WordNet, Arabic WordNet and Tatoeba.
+- **Search as you type** in English and in Arabic, with prefix suggestions. Type Arabic with or without the diacritics.
+- **Star and save** words you want to keep, with a filter for English and Arabic words.
+- **Review with spaced repetition.** Saved words come back the next day, then after 1, 6, 15 days and so on. Grade each word Again / Good / Easy (keys 1, 2, 3, space to reveal).
+- **Quiz.** Multiple choice from your saved words.
+- **Export** your vocabulary to Excel (.xlsx), Anki (TSV) or CSV.
+- **History** of everything you looked up, searchable and exportable.
+- **Your own dictionaries too.** Add Lingvo DSL (.dsl, .dsl.dz), StarDict, XDXF, TSV, CSV, JSON or plain word lists, from any folder.
+- Compact and full popup modes, pin, themes (dark, light, and your own colours), auto-pronounce, tray icon.
+
+## Install
+
+1. Download `VidLingoDictionary-Setup-v1.0.0.exe` from the releases page and run it. Needs .NET Framework 4.8, which is part of Windows 10 (version 1903 and later) and Windows 11.
+2. On first run the app offers to download the offline dictionary data (about 26 MB). You can also download `vidlingo-dictionary-pack.zip` from the releases page and use **More > Dictionaries > Install from zip...**.
+3. Hold **Ctrl** and rest the mouse on a word to look it up.
+
+The portable zip (`VidLingoDictionary-v1.0.0-win-x64-portable.zip`) needs no installer: unzip anywhere and run `VidLingoDictionary.exe`.
+
+## Data and licences
+
+The application is GPL-3.0-or-later (see LICENSE). The dictionary data is derived from Wiktionary (CC BY-SA 4.0), WordNet, Arabic WordNet and Tatoeba (CC BY 2.0 FR) and is shared under CC BY-SA 4.0. See THIRD_PARTY_NOTICES.md.
+
+## Build from source
+
+The build runs on GitHub Actions (.github/workflows/build.yml): it downloads the Wiktionary extract and Tatoeba sentence pairs, builds `dict.db` with `tools/build_dict.py`, publishes the app for .NET Framework 4.8, and creates the installer, the portable zip and the data pack.
+
+This project reuses the hover engine and dictionary readers of HoverDict (also GPL-3.0-or-later), with the VidLingo dictionary engine and data pack.
