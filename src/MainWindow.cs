@@ -545,7 +545,7 @@ partial class MainWindow : Form
     readonly ListView lvs = new ListView();
     string lastSpoken = "";
     bool settingText, compactApplied;
-    class TabState { public string Title = "New tab"; public string Query = ""; public Result R; }
+    class TabState { public string Title = "Dictionary"; public string Query = ""; public Result R; }
     readonly List<TabState> tabs = new List<TabState> { new TabState() };
     int active;
     readonly FlowLayoutPanel tabBar = new FlowLayoutPanel();
@@ -1025,7 +1025,9 @@ partial class MainWindow : Form
     void NewTab()
     {
         tabs[active].Query = box.Text;
-        tabs.Add(new TabState());
+        var t = new TabState();
+        t.Title = "Search " + (tabs.Count + 1);
+        tabs.Add(t);
         SwitchTab(tabs.Count - 1);
     }
 
