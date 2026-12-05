@@ -296,6 +296,9 @@ public static class Selftest
                 }
             Require(ar.Count > 0, "water has no Arabic gloss in the pack");
             Require(shown.Count > 0, "water has no definition in the pack");
+            // A place or a surname is not what the word means; the card must not open on a village.
+            Require(!shown.Concat(marked).Any(x => x.IndexOf("hamlet", StringComparison.OrdinalIgnoreCase) >= 0 || x.IndexOf("barangay", StringComparison.OrdinalIgnoreCase) >= 0),
+                "a place-name sense reached water's card");
             Console.WriteLine("water Arabic: " + string.Join(" / ", ar));
             Console.WriteLine("water definitions shown: " + shown.Count + " -> " + string.Join(" | ", shown.Take(4)));
             Console.WriteLine("water senses behind the control: " + marked.Count + (marked.Count > 0 ? " -> " + string.Join(" | ", marked.Take(4)) : ""));
