@@ -318,7 +318,20 @@ class ResultView : Panel
                 if (ln.Length > 1 && ln[0] == '/' && ln[ln.Length - 1] == '/') continue;
                 if (ln.StartsWith("- ")) { Cur(pos).Gl.Add(ln.Substring(2).Trim()); continue; }
                 if (IsPosWord(ln)) { pos = ln.Trim('[', ']', ' '); Cur(pos); continue; }
-                if (Util.IsArabic(ln)) { var b = Cur(pos); foreach (var a in SplitList(ln)) if (!b.Ar.Contains(a)) b.Ar.Add(a); continue; }
+                if (Util.IsArabic(ln))
+                {
+                    var b = Cur(pos);
+                    foreach (var a in SplitList(ln))
+                    {
+                        if (System.Text.RegularExpressions.Regex.IsMatch(a, "[A-Za-z]"))
+                        {
+                            // Mixed Arabic and English on one line is a translated example, not a meaning.
+                            if (!b.Ex.Contains(a)) b.Ex.Add(a);
+                        }
+                        else if (!b.Ar.Contains(a)) b.Ar.Add(a);
+                    }
+                    continue;
+                }
                 Cur(pos).Gl.Add(ln);
             }
         }
@@ -495,7 +508,11 @@ class ResultView : Panel
             }
             if (b.Ar.Count > 0)
             {
-                var arText = string.Join("\u060C ", b.Ar.Distinct().Take(8));
+                var arParts = new List<string>();
+                foreach (var a in b.Ar.Distinct())
+                    foreach (var run in ScriptRuns(a))
+                        if (Util.IsArabic(run) && !arParts.Contains(run)) arParts.Add(run);
+                var arText = string.Join("\u060C ", arParts.Take(8));
                 var ar = CL(card, arText, 15f, CardWord, FontStyle.Bold);
                 ar.Margin = new Padding(0, 0, 0, 3);
             }
