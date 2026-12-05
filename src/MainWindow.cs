@@ -564,7 +564,7 @@ class MainWindow : Form
         FormBorderStyle = FormBorderStyle.None;
         Padding = new Padding(6);
         Size = new Size(980, 680);
-        MinimumSize = new Size(720, 480);
+        MinimumSize = new Size(160, 120);   // he wants to shrink the window as far as he likes
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Bg;
         ForeColor = Th.UiText;
@@ -1009,8 +1009,8 @@ class MainWindow : Form
         bool c = S.Compact;
         side.Visible = !c;
         tabBar.Visible = !c;
-        if (c && !compactApplied) { MinimumSize = new Size(440, 300); Size = new Size(460, 500); Select(0); }
-        else if (!c && compactApplied) { MinimumSize = new Size(720, 480); Size = new Size(980, 680); }
+        if (c && !compactApplied) { MinimumSize = new Size(160, 120); Size = new Size(460, 500); Select(0); }
+        else if (!c && compactApplied) { MinimumSize = new Size(160, 120); Size = new Size(980, 680); }
         compactApplied = c;
         if (btnMode != null)
         {
