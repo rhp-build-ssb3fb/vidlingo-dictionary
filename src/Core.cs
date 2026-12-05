@@ -46,6 +46,7 @@ public class Settings
     public int WinH { get; set; } = 0;
     public bool WinMax { get; set; } = false;
     public int LastTab { get; set; } = 0;
+    public string LastQuery { get; set; } = "";
     public Settings Offline() { var s = (Settings)MemberwiseClone(); s.Online = false; s.TranslateSentences = false; return s; }
 
     public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VidLingoDictionary");
