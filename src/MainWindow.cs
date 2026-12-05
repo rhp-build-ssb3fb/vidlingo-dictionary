@@ -494,7 +494,7 @@ class ResultView : Panel
     }
 }
 
-class MainWindow : Form
+partial class MainWindow : Form
 {
     readonly Settings S;
     readonly Action changed, reload;
@@ -577,7 +577,12 @@ class MainWindow : Form
         BackColor = Bg;
         ForeColor = Th.UiText;
         Font = new Font("Segoe UI", 10f);
-        Shown += (o, e) => { try { if (!VidPack.Available) PackInstall.AskAndInstall(this); } catch { } };
+        FormClosed += (o, e) => RemoveHotKey();
+        Shown += (o, e) =>
+        {
+            try { if (!VidPack.Available) PackInstall.AskAndInstall(this); } catch { }
+            RestoreLastQuery();
+        };
         Dicts.Progress = (d, t, n) =>
         {
             try { BeginInvoke(new Action(() => { lblStatus.Text = "Loading dictionaries " + d + "/" + t + " - " + n; PlaceStatus(); })); } catch { }
@@ -641,6 +646,7 @@ class MainWindow : Form
 
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == HotKeyMessage) { OnHotKey(); return; }
         if (m.Msg == 0x84 && WindowState == FormWindowState.Normal)
         {
             long lp = m.LParam.ToInt64();
@@ -1053,6 +1059,10 @@ class MainWindow : Form
         if (keyData == (Keys.Control | Keys.W)) { CloseTab(active); return true; }
         if (keyData == (Keys.Control | Keys.F)) { Select(0); box.Focus(); box.SelectAll(); return true; }
         if (keyData == Keys.F5) { try { reload(); RefreshDicts(); } catch { } return true; }
+        if (keyData == (Keys.Control | Keys.Shift | Keys.C)) { CopyEntry(); return true; }
+        if (keyData == (Keys.Control | Keys.R)) { RandomWord(); return true; }
+        if (keyData == (Keys.Alt | Keys.Left)) { HistoryBack(); return true; }
+        if (keyData == (Keys.Alt | Keys.Right)) { HistoryForward(); return true; }
         if (keyData == Keys.Escape)
         {
             if (box.Focused && box.Text.Length > 0) { box.Clear(); return true; }
@@ -1189,9 +1199,12 @@ class MainWindow : Form
         SetCount(n + (n == 1 ? " match" : " matches"));
         RefreshStar();
         if (live) return;
+        if (n == 0 && !live) FuzzyHint(w);
         if (n > 0)
         {
             History.Add(w);
+            NavRemember(w);
+            S.LastQuery = w; S.Save();
             if (S.AutoSpeak && (enter || w != lastSpoken)) { lastSpoken = w; speak(r); }
         }
     }
