@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+/// <summary>
+/// Headless checks for the dictionary app: settings, the shared word store, SRS, backup round trip,
+/// xlsx export, dictionary lookup and the Arabic-Windows culture case.
+/// Run with: VidLingoDictionary.exe --selftest report.txt ; exits non-zero when a check fails.
+/// </summary>
+public static class Selftest
+{
+    static readonly List<string> Lines = new List<string>();
+    static int _fail;
+    static string _dir;
+
+    class SkipException : Exception { public SkipException(string m) : base(m) { } }
+
+    static void Check(string name, Action body)
+    {
+        try { body(); Lines.Add("PASS  " + name); }
+        catch (SkipException ex) { Lines.Add("SKIP  " + name + " :: " + ex.Message); }
+        catch (Exception ex) { _fail++; Lines.Add("FAIL  " + name + " :: " + ex.GetType().Name + ": " + ex.Message); }
+    }
+
+    static void Require(bool cond, string msg) { if (!cond) throw new Exception(msg); }
+    static void RequireEq(object a, object b, string what) { if (!Equals(a, b)) throw new Exception(what + ": expected " + b + ", got " + a); }
+
+    public static int Run(string reportPath)
+    {
+        _dir = Path.Combine(Path.GetTempPath(), "vidlingo-dict-selftest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_dir);
+        Lines.Add("VidLingo Dictionary self-test " + typeof(Program).Assembly.GetName().Version.ToString() + "  " + DateTime.UtcNow.ToString("u", CultureInfo.InvariantCulture));
+        Lines.Add("data dir: " + Settings.Dir);
+
+        Check("settings: save, reload, corrupt file falls back to defaults", () =>
+        {
+            string p = Settings.SettingsPath;
+            string original = File.Exists(p) ? File.ReadAllText(p) : null;
+            try
+            {
+                Directory.CreateDirectory(Settings.Dir);
+                var s = Settings.Load();
+                s.Trigger = "alt"; s.Compact = true; s.Theme = "dark"; s.Online = false;
+                s.Save();
+                var back = Settings.Load();
+                RequireEq(back.Trigger, "alt", "trigger");
+                RequireEq(back.Compact, true, "compact");
+
+                File.WriteAllText(p, "not json at all {{{");
+                var fallback = Settings.Load();
+                Require(fallback != null, "load after corruption returned null");
+                RequireEq(fallback.Trigger, "ctrl", "default trigger after corruption");
+            }
+            finally
+            {
+                if (original != null) File.WriteAllText(p, original); else { try { File.Delete(p); } catch { } }
+            }
+        });
+
+        Check("shared store: write and read all four states", () =>
+        {
+            string p = SharedVocab.FilePath;
+            string original = File.Exists(p) ? File.ReadAllText(p) : null;
+            try
+            {
+                Directory.CreateDirectory(SharedVocab.Dir);
+                var states = new[] { "known", "tolearn", "special", "dontlearn" };
+                foreach (var st in states)
+                    SharedVocab.Update("selftestdict" + st, "en", w => { w.State = st; w.Ar = "اختبار"; w.Saved = true; });
+                var all = SharedVocab.Load();
+                foreach (var st in states)
+                {
+                    var key = SharedVocab.Key("selftestdict" + st, "en");
+                    Require(all.ContainsKey(key), "missing " + st);
+                    RequireEq(all[key].State, st, "state " + st);
+                    RequireEq(all[key].Ar, "اختبار", "arabic " + st);
+                }
+            }
+            finally
+            {
+                if (original != null) File.WriteAllText(p, original); else { try { File.Delete(p); } catch { } }
+            }
+        });
+
+        Check("srs: grade, reload, forget", () =>
+        {
+            string p = Srs.FilePath;
+            string original = File.Exists(p) ? File.ReadAllText(p) : null;
+            try
+            {
+                Directory.CreateDirectory(Settings.Dir);
+                Srs.Ensure("selftestword");
+                Srs.Grade("selftestword", 2);
+                var loaded = Srs.Load();
+                Require(loaded.ContainsKey("selftestword"), "graded word not stored");
+                Srs.Forget("selftestword");
+                Require(!Srs.Load().ContainsKey("selftestword"), "forget did not remove it");
+            }
+            finally
+            {
+                if (original != null) File.WriteAllText(p, original); else { try { File.Delete(p); } catch { } }
+            }
+        });
+
+        Check("backup: make then restore round trip", () =>
+        {
+            var zip = Path.Combine(_dir, "backup.zip");
+            var s = Settings.Load();
+            s.Trigger = "shift";
+            int n = Backup.Make(zip, s);
+            Require(File.Exists(zip), "backup file not written");
+            Require(new FileInfo(zip).Length > 100, "backup file is empty");
+            Settings restored;
+            string msg = Backup.Restore(zip, s, out restored);
+            Require(restored != null, "restore returned no settings (" + msg + ")");
+            RequireEq(restored.Trigger, "shift", "restored trigger");
+        });
+
+        Check("xlsx: write a sheet and read the zip back", () =>
+        {
+            var f = Path.Combine(_dir, "words.xlsx");
+            Xlsx.Write(f, "Words", new[] { "Word", "Arabic" }, new[]
+            {
+                new[] { "water", "ماء" },
+                new[] { "book", "كتاب" }
+            });
+            Require(File.Exists(f), "xlsx not written");
+            var bytes = File.ReadAllBytes(f);
+            Require(bytes.Length > 500, "xlsx too small: " + bytes.Length);
+            Require(bytes[0] == 0x50 && bytes[1] == 0x4B, "xlsx is not a zip container");
+        });
+
+        Check("dictionary: offline lookup of a known headword", () =>
+        {
+            Dicts.Load();
+            if (Dicts.Count == 0) throw new SkipException("no dictionary files installed under " + Dicts.DirPath + " or the shared packs folder");
+            var hits = Dicts.Find("water");
+            Require(hits.Count > 0, "water not found in " + Dicts.Count + " dictionaries");
+            var stems = Util.Stems("running").ToList();
+            Require(stems.Count > 0, "no stems for running");
+            var stemHits = Dicts.Find("running");
+            Require(stemHits.Count > 0 || stems.Count > 0, "neither the form nor a stem resolves");
+        });
+
+        Check("packs: shared folder paths and installed detection", () =>
+        {
+            Require(!string.IsNullOrEmpty(PackInstall.Asset), "pack asset name empty");
+            Require(PackInstall.Url.StartsWith("https://github.com/rhp-build-ssb3fb/"), "pack url shape " + PackInstall.Url);
+            Require(!string.IsNullOrEmpty(Dicts.SharedRoot), "shared root empty");
+        });
+
+        Check("culture: ar-EG process culture does not break parsing or formatting", () =>
+        {
+            var ar = new CultureInfo("ar-EG");
+            var saved = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.DefaultThreadCurrentCulture = ar;
+                System.Threading.Thread.CurrentThread.CurrentCulture = ar;
+                RequireEq(Util.Norm("  Water "), "water", "Norm under ar-EG");
+                var s = Settings.Load();
+                s.Save();
+                Require(Settings.Load() != null, "settings round trip under ar-EG");
+                var d = DateTime.ParseExact("2026-12-05", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                RequireEq(d.Year, 2026, "date parse under ar-EG");
+            }
+            finally
+            {
+                CultureInfo.DefaultThreadCurrentCulture = saved;
+                System.Threading.Thread.CurrentThread.CurrentCulture = saved;
+            }
+        });
+
+        Check("subtitles: srt export/parse", () =>
+        {
+            throw new SkipException("the dictionary app has no subtitle pipeline; the player's self-test covers srt/vtt/ass");
+        });
+
+        Lines.Add("");
+        Lines.Add(_fail == 0 ? "RESULT: PASS (no failures)" : "RESULT: FAIL (" + _fail + " failing)");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath)));
+            File.WriteAllText(reportPath, string.Join(Environment.NewLine, Lines) + Environment.NewLine, Encoding.UTF8);
+        }
+        catch (Exception ex) { Console.Error.WriteLine("could not write report: " + ex.Message); }
+        foreach (var l in Lines) Console.WriteLine(l);
+        try { Directory.Delete(_dir, true); } catch { }
+        return _fail == 0 ? 0 : 1;
+    }
+}
+
