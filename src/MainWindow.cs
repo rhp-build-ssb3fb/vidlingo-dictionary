@@ -758,7 +758,9 @@ partial class MainWindow : Form
 
     void BuildHeader()
     {
-        hdr = new Panel { Dock = DockStyle.Top, Height = 56, BackColor = Bg };
+        // Menus moved onto the drag-handle line (BuildNav), so this tall title band is no longer needed:
+        // it kept the window looking like it had a big header while the menus sat underneath it.
+        hdr = new Panel { Dock = DockStyle.Top, Height = 0, BackColor = Bg, Visible = false };
         hdr.Paint += (o, e) =>
         {
             var g = e.Graphics;
