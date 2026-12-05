@@ -246,8 +246,15 @@ public static class Selftest
         {
             using (var pop = new Popup())
             {
-                pop.Width = 460; pop.Height = 320;
+                var st = Settings.Load();
+                Result wr = null;
+                try { wr = global::Lookup.Run("water", st.Offline(), new[] { "water" }).GetAwaiter().GetResult(); } catch { }
+                if (wr == null) wr = new Result { Word = "water" };
+                pop.Width = 460; pop.Height = 620;
+                pop.StartPosition = FormStartPosition.Manual;
+                pop.Location = new Point(-20000, -20000);
                 pop.Show();
+                pop.Present(wr, new Point(0, 0), false);
                 Application.DoEvents();
                 var bmp = new Bitmap(pop.Width, pop.Height);
                 pop.DrawToBitmap(bmp, new Rectangle(0, 0, pop.Width, pop.Height));
