@@ -41,6 +41,52 @@ class Btn3D : Button
     }
 }
 
+
+// The word card, drawn like the VidLingo video player's popup:
+// a small language tab, a dark rounded card, the word with pronunciation chips,
+// then one section per part of speech with the Arabic meanings in bold and the
+// English definitions under them.
+class Pill : Control
+{
+    public int Radius = 8;
+    public Pill()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+    }
+    public static GraphicsPath RoundRect(Rectangle r, int rad)
+    {
+        var p = new GraphicsPath();
+        int d = Math.Max(2, rad * 2);
+        if (r.Width <= d || r.Height <= d) { p.AddRectangle(r); return p; }
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var r = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (var path = RoundRect(r, Radius))
+        using (var b = new SolidBrush(BackColor)) g.FillPath(b, path);
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, ForeColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+    }
+}
+
+public class Blk
+{
+    public string Pos = "";
+    public List<string> Ar = new List<string>();
+    public List<string> Gl = new List<string>();
+    public List<string> Ex = new List<string>();
+    public List<string> Syn = new List<string>();
+    public List<string> Ant = new List<string>();
+    public List<string> Forms = new List<string>();
+}
+
 class ResultView : Panel
 {
     Dictionary<string, string> tr;
@@ -63,6 +109,21 @@ class ResultView : Panel
     int cw;
     Color lbg = Th.Bg;
     public Func<string, bool> IsSaved;
+
+    // Colours of the word card, the same as the video player's popup.
+    static readonly Color TabBg = Color.FromArgb(0x34, 0x39, 0x57);
+    static readonly Color TabText = Color.FromArgb(0xE6, 0xE8, 0xF5);
+    static readonly Color CardBg = Color.FromArgb(0x26, 0x2A, 0x3E);
+    static readonly Color CardWord = Color.White;
+    static readonly Color ChipWord = Color.FromArgb(0x6C, 0x63, 0xF2);
+    static readonly Color ChipBg = Color.FromArgb(0x36, 0x3B, 0x59);
+    static readonly Color ChipText = Color.FromArgb(0xE6, 0xE8, 0xF5);
+    static readonly Color CardDiv = Color.FromArgb(0x3A, 0x3F, 0x5E);
+    static readonly Color CardPos = Color.FromArgb(0x9E, 0xA3, 0xC8);
+    static readonly Color CardDef = Color.FromArgb(0xD3, 0xD6, 0xEA);
+    static readonly Color CardSection = Color.FromArgb(0x7F, 0x84, 0xA8);
+    static readonly Color CardIcon = Color.FromArgb(0xB9, 0xBC, 0xD6);
+    static readonly Color CardStar = Color.FromArgb(0x8B, 0x7B, 0xFF);
 
     public ResultView()
     {
@@ -128,14 +189,6 @@ class ResultView : Panel
             }
         }
         return "";
-    }
-
-    FlowLayoutPanel NewCard()
-    {
-        var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Th.Card, Padding = new Padding(14, 10, 14, 8), Margin = new Padding(0, 0, 0, 12) };
-        p.Paint += (o, e) => { using (var pen = new Pen(Th.Sep)) e.Graphics.DrawRectangle(pen, 0, 0, p.Width - 1, p.Height - 1); };
-        p.MouseWheel += Wheel;
-        return p;
     }
 
     Control HeadRow(string head, string text)
@@ -204,6 +257,129 @@ class ResultView : Panel
         foreach (Control c in flow.Controls.Cast<Control>().ToList()) { flow.Controls.Remove(c); c.Dispose(); }
     }
 
+    int innerW = 300;
+    double Z { get { return Math.Max(0.8, Zoom); } }
+
+    static string PosAr(string p)
+    {
+        switch ((p ?? "").Trim().ToLowerInvariant())
+        {
+            case "noun": return "اسم"; case "verb": return "فعل"; case "adj": case "adjective": return "صفة";
+            case "adv": case "adverb": return "حال"; case "prep": return "حرف جر"; case "pron": return "ضمير";
+            case "conj": return "حرف عطف"; case "intj": return "تعجب"; case "det": return "محدد";
+            case "name": return "علم"; case "num": return "عدد"; case "phrase": return "عبارة";
+            case "abbr": return "اختصار"; case "aux": case "modal": return "فعل مساعد"; case "excl": return "تعجب";
+            default: return p ?? "";
+        }
+    }
+
+    static bool IsPosWord(string t)
+    {
+        var p = (t ?? "").Trim().Trim('[', ']', ' ').ToLowerInvariant();
+        switch (p)
+        {
+            case "noun": case "verb": case "adj": case "adjective": case "adv": case "adverb":
+            case "prep": case "pron": case "conj": case "intj": case "det": case "num": case "name":
+            case "phrase": case "abbr": case "aux": case "modal": case "excl": case "prefix": case "suffix":
+                return true;
+        }
+        return false;
+    }
+
+    static IEnumerable<string> SplitList(string t)
+    {
+        return (t ?? "").Split(new[] { ',', '،', ';' }).Select(x => x.Trim()).Where(x => x.Length > 0);
+    }
+
+    // Groups every dictionary entry into one section per part of speech.
+    List<Blk> BuildBlocks(Result r)
+    {
+        var blocks = new List<Blk>();
+        Func<string, Blk> Cur = pos =>
+        {
+            var key = (pos ?? "").Trim();
+            var b = blocks.FirstOrDefault(x => string.Equals(x.Pos, key, StringComparison.OrdinalIgnoreCase));
+            if (b == null) { b = new Blk { Pos = key }; blocks.Add(b); }
+            return b;
+        };
+        foreach (var e in r.Offline)
+        {
+            var pos = "";
+            foreach (var raw in (e.Text ?? "").Split('\n'))
+            {
+                var ln = raw.Trim();
+                if (ln.Length == 0) continue;
+                var low = ln.ToLowerInvariant();
+                if (low.StartsWith("syn:")) { Cur(pos).Syn.AddRange(SplitList(ln.Substring(4))); continue; }
+                if (low.StartsWith("ant:")) { Cur(pos).Ant.AddRange(SplitList(ln.Substring(4))); continue; }
+                if (low.StartsWith("forms:")) { Cur(pos).Forms.AddRange(SplitList(ln.Substring(6))); continue; }
+                if (low.StartsWith("ex:")) { Cur(pos).Ex.Add(ln.Substring(3).Trim()); continue; }
+                if (ln.Length > 1 && ln[0] == '/' && ln[ln.Length - 1] == '/') continue;
+                if (ln.StartsWith("- ")) { Cur(pos).Gl.Add(ln.Substring(2).Trim()); continue; }
+                if (IsPosWord(ln)) { pos = ln.Trim('[', ']', ' '); Cur(pos); continue; }
+                if (Util.IsArabic(ln)) { var b = Cur(pos); foreach (var a in SplitList(ln)) if (!b.Ar.Contains(a)) b.Ar.Add(a); continue; }
+                Cur(pos).Gl.Add(ln);
+            }
+        }
+        foreach (var d in r.Defs)
+        {
+            var b = Cur((d.Pos ?? "").Trim());
+            if (!string.IsNullOrEmpty(d.Text)) b.Gl.Add(d.Text);
+            if (!string.IsNullOrEmpty(d.Example)) b.Ex.Add(d.Example);
+        }
+        return blocks.Where(b => b.Ar.Count + b.Gl.Count + b.Ex.Count > 0).ToList();
+    }
+
+    Label CL(Control parent, string t, float size, Color c, FontStyle st = FontStyle.Regular, int indent = 0, bool wrap = true)
+    {
+        bool rtl = Util.IsArabic(t);
+        var f = new Font("Segoe UI", (float)(size * Z), st);
+        int w = Math.Max(40, innerW - indent);
+        var sz = wrap ? TextRenderer.MeasureText(t, f, new Size(w, 0), TextFormatFlags.WordBreak | (rtl ? TextFormatFlags.RightToLeft : 0))
+                      : TextRenderer.MeasureText(t, f, new Size(w, 0), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | (rtl ? TextFormatFlags.RightToLeft : 0));
+        var l = new Label { Text = t, Font = f, ForeColor = c, BackColor = CardBg, AutoSize = false, Width = w, Height = sz.Height + 3, Margin = new Padding(indent, 0, 0, 1) };
+        if (rtl) l.RightToLeft = RightToLeft.Yes;
+        l.MouseWheel += Wheel;
+        if (parent != null) parent.Controls.Add(l);
+        return l;
+    }
+
+    Button IconBtn(Control parent, string glyph, Color c, int x, int y, Action click, string tip)
+    {
+        var b = new Button { Text = glyph, Location = new Point(x, y), Size = new Size(28, 26), FlatStyle = FlatStyle.Flat, ForeColor = c, BackColor = CardBg, Font = new Font("Segoe UI Symbol, Segoe UI Emoji", (float)(12 * Z)), TabStop = false };
+        b.FlatAppearance.BorderSize = 0;
+        b.Click += (o, e) => { try { click(); } catch { } };
+        b.MouseWheel += Wheel;
+        if (tip != null) rtt.SetToolTip(b, tip);
+        if (parent != null) parent.Controls.Add(b);
+        return b;
+    }
+
+    Pill Chip(Control parent, string text, Color bg, Color fg)
+    {
+        var f = new Font("Segoe UI", (float)(11 * Z), FontStyle.Regular);
+        var sz = TextRenderer.MeasureText(text, f, new Size(1000, 0), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        var p = new Pill { Text = text, Font = f, BackColor = bg, ForeColor = fg, Radius = 9, Size = new Size(sz.Width + 22, sz.Height + 8), Margin = new Padding(0, 2, 6, 0) };
+        p.MouseWheel += Wheel;
+        if (parent != null) parent.Controls.Add(p);
+        return p;
+    }
+
+    FlowLayoutPanel NewCard()
+    {
+        var card = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = CardBg, Padding = new Padding(16, 12, 16, 14), Margin = new Padding(0, 0, 0, 12) };
+        card.Paint += (o, e) =>
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var bg = new SolidBrush(Th.Bg)) g.FillRectangle(bg, new Rectangle(0, 0, card.Width, card.Height));
+            using (var path = Pill.RoundRect(new Rectangle(0, 0, card.Width - 1, card.Height - 1), 14))
+            using (var b = new SolidBrush(CardBg)) g.FillPath(b, path);
+        };
+        card.MouseWheel += Wheel;
+        return card;
+    }
+
     public int Render(Result r)
     {
         cur = r;
@@ -214,46 +390,96 @@ class ResultView : Panel
         SuspendLayout();
         flow.SuspendLayout();
         foreach (Control c in flow.Controls.Cast<Control>().ToList()) { flow.Controls.Remove(c); c.Dispose(); }
-        if (!string.IsNullOrEmpty(r.Phonetic)) host.Controls.Add(Mk(r.Phonetic + (r.Lemma != null ? "   (" + r.Lemma + ")" : ""), 11f, Dim));
-        foreach (var e in r.Offline)
+        if (r.Loading)
         {
-            var card = NewCard();
-            host = card; cw = W - 30; lbg = Th.Card;
-            card.Controls.Add(HeadRow(e.Head, e.Text));
-            AddLines(e.Text);
-            if (!string.IsNullOrEmpty(e.Example)) card.Controls.Add(Mk(e.Example, 11f, Dim, FontStyle.Italic, 14));
-            card.Controls.Add(Mk("[" + e.Dict + "]", 9f, Dim, FontStyle.Regular, 14));
-            card.Controls.Add(ActionRow(e.Head, e.Text));
-            host = flow; cw = W; lbg = Th.Bg;
-            flow.Controls.Add(card);
+            host.Controls.Add(Mk("Looking up...", 12f, Dim));
+            flow.ResumeLayout(true);
+            ResumeLayout(true);
+            return 0;
         }
+
+        var blocks = BuildBlocks(r);
+        int n = blocks.Count + (r.Translation != null ? 1 : 0) + (r.Examples.Count > 0 ? 1 : 0);
+
+        var tab = new Pill { Text = r.Arabic ? "ARABIC  \u2192  ENGLISH" : "ENGLISH  \u2192  ARABIC", BackColor = TabBg, ForeColor = TabText, Font = new Font("Segoe UI", (float)(10 * Z), FontStyle.Bold), Radius = 9, Margin = new Padding(16, 0, 0, 0) };
+        var tsz = TextRenderer.MeasureText(tab.Text, tab.Font);
+        tab.Size = new Size(tsz.Width + 26, tsz.Height + 10);
+        host.Controls.Add(tab);
+
+        var card = NewCard();
+        innerW = Math.Max(200, W - 34);
+
+        var head = new Panel { Width = innerW, Height = (int)(32 * Z), BackColor = CardBg, Margin = new Padding(0, 0, 0, 2) };
+        var wordL = new Label { Text = r.Word, Font = new Font("Segoe UI", (float)(22 * Z), FontStyle.Bold), ForeColor = CardWord, BackColor = CardBg, AutoSize = true, Location = new Point(0, 0) };
+        wordL.MouseWheel += Wheel;
+        head.Controls.Add(wordL);
+        bool saved = IsSaved != null && IsSaved(r.Word);
+        Button st = null;
+        st = IconBtn(head, saved ? "\u2605" : "\u2606", saved ? CardStar : CardIcon, Math.Max(0, innerW - 30), 0, () => { if (OnSaveWord != null) OnSaveWord(r.Word, FirstMeaning(r.Offline.Count > 0 ? r.Offline[0].Text : null)); if (st != null) { st.Text = "\u2605"; st.ForeColor = CardStar; } }, saved ? "Remove from favourites" : "Save this word");
+        card.Controls.Add(head);
+
+        var pron = new FlowLayoutPanel { Width = innerW, Height = (int)(32 * Z), FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = CardBg, Margin = new Padding(0, 2, 0, 4) };
+        var spk = new Button { Text = "\U0001F50A", Size = new Size(26, 26), FlatStyle = FlatStyle.Flat, ForeColor = CardIcon, BackColor = CardBg, Font = new Font("Segoe UI Emoji", (float)(10 * Z)), TabStop = false, Margin = new Padding(0, 2, 6, 0) };
+        spk.FlatAppearance.BorderSize = 0;
+        spk.Click += (o, e) => { if (OnSpeakWord != null) OnSpeakWord(r.Word); };
+        rtt.SetToolTip(spk, "Pronounce this word");
+        spk.MouseWheel += Wheel;
+        pron.Controls.Add(spk);
+        pron.Controls.Add(Chip(null, r.Word, ChipWord, Color.White));
+        var ipa = !string.IsNullOrEmpty(r.Phonetic) ? r.Phonetic : "";
+        if (ipa.Length > 0) pron.Controls.Add(Chip(null, ipa, ChipBg, ChipText));
+        if (!string.IsNullOrEmpty(r.Lemma) && !string.Equals(r.Lemma, r.Word, StringComparison.OrdinalIgnoreCase)) pron.Controls.Add(Chip(null, "form: " + r.Lemma, ChipBg, CardPos));
+        foreach (Control c in pron.Controls.Cast<Control>().ToList()) { } // keep order
+        card.Controls.Add(pron);
+
+        var div = new Panel { Width = innerW, Height = 1, BackColor = CardDiv, Margin = new Padding(0, 4, 0, 8) };
+        card.Controls.Add(div);
+
+        if (blocks.Count == 0 && r.Translation == null)
+            CL(card, "No entry in the offline dictionaries for this word.", 11f, CardPos);
+
+        foreach (var b in blocks)
+        {
+            if (b.Pos.Length > 0)
+            {
+                var pl = CL(card, b.Pos + " \u2022 " + PosAr(b.Pos), 10.5f, CardPos, FontStyle.Regular);
+                pl.Margin = new Padding(0, 6, 0, 1);
+            }
+            if (b.Ar.Count > 0)
+            {
+                var ar = CL(card, string.Join("\u060C ", b.Ar.Take(8)), 15f, CardWord, FontStyle.Bold);
+                ar.Margin = new Padding(0, 0, 0, 3);
+            }
+            foreach (var g in b.Gl.Take(4)) CL(card, "\u2022 " + g, 10.5f, CardDef);
+        }
+
         if (r.Translation != null)
         {
-            host.Controls.Add(Mk("\u2022 " + r.Word, 14f, HeadC, FontStyle.Bold));
-            host.Controls.Add(Mk(r.Translation, 15f, TransC, FontStyle.Regular, 14));
-            host.Controls.Add(Sep());
+            CL(card, "\u0645\u0646 \u0627\u0644\u062a\u0631\u062c\u0645\u0629 \u0627\u0644\u0622\u0644\u064a\u0629", 9f, CardSection, FontStyle.Bold).Margin = new Padding(0, 8, 0, 2);
+            CL(card, r.Translation, 15f, CardWord, FontStyle.Bold);
         }
-        foreach (var d in r.Defs)
+
+        var exs = blocks.SelectMany(b => b.Ex).Distinct().Take(3).ToList();
+        if (exs.Count == 0) foreach (var pair in r.Examples.Take(3)) exs.Add(pair[0] + (string.IsNullOrEmpty(pair[1]) ? "" : "\n" + pair[1]));
+        if (exs.Count > 0)
         {
-            host.Controls.Add(Mk("[" + d.Pos + "]", 11f, PosC, FontStyle.Bold));
-            host.Controls.Add(Mk(d.Text, 12f, TextC, FontStyle.Regular, 14));
-            AddTr(d.Text, 24);
-            if (!string.IsNullOrEmpty(d.Example)) host.Controls.Add(Mk("\u201C" + d.Example + "\u201D", 11f, Dim, FontStyle.Italic, 14));
-            AddTr(d.Example, 24);
-        }
-        if (r.Examples.Count > 0)
-        {
-            host.Controls.Add(Sep());
-            host.Controls.Add(Mk("Examples", 11f, PosC, FontStyle.Bold));
-            foreach (var ex in r.Examples)
+            CL(card, "EXAMPLES", 9f, CardSection, FontStyle.Bold).Margin = new Padding(0, 10, 0, 3);
+            foreach (var ex in exs)
             {
-                host.Controls.Add(Mk(ex[0], 11f, TextC, FontStyle.Regular, 8));
-                host.Controls.Add(Mk(ex[1], 11.5f, TransC, FontStyle.Regular, 8));
+                var parts = ex.Split('\n');
+                CL(card, parts[0], 10.5f, CardDef);
+                if (parts.Length > 1) CL(card, parts[1], 10.5f, Color.FromArgb(0xC9, 0xB9, 0x6A));
             }
         }
-        int n = r.Offline.Count + (r.Translation != null ? 1 : 0) + r.Defs.Count;
-        if (n == 0 && !r.Loading) host.Controls.Add(Mk("No result. Check the connection or add a dictionary.", 11f, Dim));
-        if (r.Loading) host.Controls.Add(Mk("Looking up...", 11f, Dim));
+
+        var syn = blocks.SelectMany(b => b.Syn).Distinct().Take(12).ToList();
+        var ant = blocks.SelectMany(b => b.Ant).Distinct().Take(10).ToList();
+        var forms = blocks.SelectMany(b => b.Forms).Distinct().Take(12).ToList();
+        if (syn.Count > 0) { CL(card, "SYNONYMS", 9f, CardSection, FontStyle.Bold).Margin = new Padding(0, 10, 0, 3); CL(card, string.Join("  \u00B7  ", syn), 10.5f, ChipText); }
+        if (ant.Count > 0) { CL(card, "ANTONYMS", 9f, CardSection, FontStyle.Bold).Margin = new Padding(0, 8, 0, 3); CL(card, string.Join("  \u00B7  ", ant), 10.5f, ChipText); }
+        if (forms.Count > 0) { CL(card, "WORD FORMS", 9f, CardSection, FontStyle.Bold).Margin = new Padding(0, 8, 0, 3); CL(card, string.Join("  \u00B7  ", forms), 10.5f, ChipText); }
+
+        host.Controls.Add(card);
         flow.ResumeLayout(true);
         ResumeLayout(true);
         AutoScrollPosition = new Point(0, 0);
