@@ -578,6 +578,7 @@ partial class MainWindow : Form
         ForeColor = Th.UiText;
         Font = new Font("Segoe UI", 10f);
         FormClosed += (o, e) => RemoveHotKey();
+        Packs.Warn = msg => { try { SetCount(msg); } catch { } };
         Shown += (o, e) =>
         {
             try { if (!VidPack.Available) PackInstall.AskAndInstall(this); } catch { }
@@ -1065,6 +1066,8 @@ partial class MainWindow : Form
         if (keyData == Keys.F5) { try { reload(); RefreshDicts(); } catch { } return true; }
         if (keyData == (Keys.Control | Keys.Shift | Keys.C)) { CopyEntry(); return true; }
         if (keyData == (Keys.Control | Keys.R)) { RandomWord(); return true; }
+        if (keyData == (Keys.Control | Keys.D)) { ShowWordOfDay(); return true; }
+        if (keyData == (Keys.Control | Keys.I)) { ImportWords(); return true; }
         if (keyData == (Keys.Alt | Keys.Left)) { HistoryBack(); return true; }
         if (keyData == (Keys.Alt | Keys.Right)) { HistoryForward(); return true; }
         if (keyData == Keys.Escape)
@@ -1514,6 +1517,25 @@ partial class MainWindow : Form
     void RefreshHist()
     {
         lvh.Items.Clear();
+        // Recently added words first: what he saved, newest first, so the list answers
+        // "what did I add lately" as well as "what did I look up".
+        try
+        {
+            var sv = SharedVocab.Load();
+            var saved = sv.Values
+                .Where(w => w != null && !string.IsNullOrEmpty(w.Word) && (w.Saved || !string.IsNullOrEmpty(w.State)))
+                .OrderByDescending(w => w.Added).Take(60).ToList();
+            foreach (var w in saved)
+            {
+                if (boxh.Text.Length > 0 && w.Word.IndexOf(boxh.Text, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                var li = new ListViewItem(w.Word);
+                li.SubItems.Add("saved");
+                li.SubItems.Add(w.Added > 0 ? "added " + DateTimeOffset.FromUnixTimeMilliseconds(w.Added).LocalDateTime.ToString("yyyy-MM-dd HH:mm") : "added");
+                li.ForeColor = Color.FromArgb(255, 200, 87);
+                lvh.Items.Add(li);
+            }
+        }
+        catch { }
         foreach (var it in History.Search(boxh.Text).Take(2000))
         {
             var li = new ListViewItem(it.Word);
