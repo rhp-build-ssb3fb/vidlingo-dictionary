@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -169,6 +170,102 @@ partial class MainWindow
             DoSearch(false, true);
         }
         catch (Exception ex) { Program.CrashLog(ex); }
+    }
+
+    // ------------------------------------------------------------ import words
+    /// <summary>Adds words from a CSV (word, definition) or a JSON list to the favourites, skipping duplicates.</summary>
+    void ImportWords()
+    {
+        try
+        {
+            using (var d = new OpenFileDialog())
+            {
+                d.Filter = "Word list (*.csv;*.txt;*.json)|*.csv;*.txt;*.json|All files (*.*)|*.*";
+                d.Title = "Import words into your favourites";
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                var added = 0; var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var lines = File.ReadAllLines(d.FileName);
+                bool json = Path.GetExtension(d.FileName).Equals(".json", StringComparison.OrdinalIgnoreCase);
+                var words = new List<string>();
+                if (json)
+                {
+                    try
+                    {
+                        using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(d.FileName)))
+                        {
+                            if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array)
+                                foreach (var e in doc.RootElement.EnumerateArray())
+                                    words.Add(e.ValueKind == System.Text.Json.JsonValueKind.String ? e.GetString() : (e.TryGetProperty("word", out var w) ? w.GetString() : ""));
+                            else if (doc.RootElement.TryGetProperty("words", out var arr) && arr.ValueKind == System.Text.Json.JsonValueKind.Array)
+                                foreach (var e in arr.EnumerateArray())
+                                    words.Add(e.ValueKind == System.Text.Json.JsonValueKind.String ? e.GetString() : (e.TryGetProperty("word", out var w) ? w.GetString() : ""));
+                        }
+                    }
+                    catch (Exception ex) { Program.CrashLog(ex); SetCount("that JSON file could not be read"); return; }
+                }
+                else
+                {
+                    foreach (var line in lines)
+                    {
+                        var t0 = (line ?? "").Trim();
+                        if (t0.Length == 0) continue;
+                        var first = t0.Split(new[] { ',', ';', '\t' }, StringSplitOptions.None)[0].Trim().Trim('"');
+                        if (first.Length == 0) continue;
+                        if (first.Equals("word", StringComparison.OrdinalIgnoreCase) || first.Equals("english", StringComparison.OrdinalIgnoreCase)) continue;
+                        words.Add(first);
+                    }
+                }
+                foreach (var w in words)
+                {
+                    var word = (w ?? "").Trim();
+                    if (word.Length == 0 || !seen.Add(word)) continue;
+                    try
+                    {
+                        SharedVocab.Update(word, "en", sw => { sw.Saved = true; if (string.IsNullOrEmpty(sw.State)) sw.State = "known"; sw.Added = SharedVocab.NowMs(); });
+                        added++;
+                    }
+                    catch (Exception ex) { Program.CrashLog(ex); }
+                }
+                Select(4);
+                SetCount(added == 0 ? "nothing new to import" : added + " words added to your favourites");
+            }
+        }
+        catch (Exception ex) { Program.CrashLog(ex); SetCount("import failed: " + ex.Message); }
+    }
+
+    // ------------------------------------------------------------ word of the day
+    /// <summary>The same word all day, changing at midnight, so it is something to come back to.</summary>
+    string PickWordOfDay()
+    {
+        try
+        {
+            var day = DateTime.Now.Date;
+            var seed = day.Year * 1000 + day.DayOfYear;
+            var letters = "abcdefghilmnoprstuw";
+            var l = letters[seed % letters.Length].ToString();
+            var list = Dicts.PrefixWords(l, 400);
+            if (list.Count == 0) list = Dicts.PrefixWords("a", 400);
+            if (list.Count == 0) return "";
+            var r = new Random(seed);
+            return list[r.Next(list.Count)];
+        }
+        catch (Exception ex) { Program.CrashLog(ex); return ""; }
+    }
+
+    void ShowWordOfDay()
+    {
+        var w = PickWordOfDay();
+        if (string.IsNullOrEmpty(w)) { SetCount("no dictionary loaded"); return; }
+        Select(0);
+        box.Text = w;
+        DoSearch(false, false);
+        SetCount("word of the day: " + w);
+    }
+
+    void WordOfDayHint()
+    {
+        var w = PickWordOfDay();
+        if (!string.IsNullOrEmpty(w)) SetCount("word of the day: " + w + "   (Ctrl+D)");
     }
 
     // ------------------------------------------------------------ history navigation
