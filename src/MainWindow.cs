@@ -1350,7 +1350,7 @@ partial class MainWindow : Form
     {
         sugBar.SuspendLayout();
         foreach (Control c in sugBar.Controls.Cast<Control>().ToList()) { sugBar.Controls.Remove(c); c.Dispose(); }
-        var list = w.Length == 0 ? new List<string>() : Dicts.PrefixWords(w, 8);
+        var list = w.Length == 0 ? new List<string>() : RankNear(w, 4);
         foreach (var s in list)
         {
             var word = s;
@@ -1362,6 +1362,44 @@ partial class MainWindow : Form
         }
         sugBar.Visible = list.Count > 0;
         sugBar.ResumeLayout(true);
+    }
+
+    // The strip under the search box offers the next word he might want, not every string that
+    // starts with what he typed: the headword itself is noise, a place name is not a form of the
+    // word, true derivatives come before compounds, and four chips is what he asked for.
+    List<string> RankNear(string w, int max)
+    {
+        var head = (w ?? "").Trim().ToLowerInvariant();
+        var outp = new List<string>();
+        if (head.Length == 0) return outp;
+        var scored = new List<Tuple<int, int, string>>();
+        foreach (var c in Dicts.PrefixWords(w, 40))
+        {
+            if (string.IsNullOrEmpty(c)) continue;
+            var low = c.ToLowerInvariant();
+            if (low == head) continue;
+            int score = 1;
+            if (low.StartsWith(head))
+            {
+                var tail = low.Substring(head.Length);
+                if (tail == "y" || tail == "ing") score = 5;
+                else if (tail == "ed" || tail == "er") score = 4;
+                else if (tail == "est" || tail == "ly" || tail == "ness" || tail == "ment" || tail == "ful" || tail == "less" || tail == "able") score = 3;
+                else if (tail == "s" || tail == "es") score = 2;
+            }
+            scored.Add(Tuple.Create(score, low.Length, c));
+        }
+        scored.Sort((a, b) => a.Item1 != b.Item1 ? b.Item1.CompareTo(a.Item1)
+            : a.Item2 != b.Item2 ? a.Item2.CompareTo(b.Item2)
+            : string.CompareOrdinal(a.Item3, b.Item3));
+        // True derivations fill the strip first; a compound such as waterway or waterbird, and a
+        // lookalike such as waterloo, only appear when there are fewer than four real forms.
+        foreach (var t in scored)
+        {
+            if (outp.Count >= max) break;
+            outp.Add(t.Item3);
+        }
+        return outp;
     }
 
     // With an empty search box, offer the words looked up most recently.
