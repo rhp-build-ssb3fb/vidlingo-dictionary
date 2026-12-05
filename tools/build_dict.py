@@ -107,27 +107,83 @@ forms = {}      # form -> lemma
 ar_rev = collections.defaultdict(set)
 ipa_of, aud_of, hyp_of = {}, {}, {}
 
+# Function words are common in the corpus but are not translations of anything, so they are
+# rejected outright. The glosses themselves come from Wiktionary's own translation order, which
+# puts standard Arabic first and a dialect form after it, so the first three are trusted as
+# ordered and only the tail has to prove itself against the sentence corpus.
+AR_STOP = set("ما من في على إلى عن أن إن لا لم لن هو هي هم هذا هذه ذلك كان قد ثم أو مع بين كل بعض غير حتى إذا كما لكن و ب ل ك".split())
+
+def is_stop(a):
+    # A candidate that is nothing but function words is junk. One function word inside a longer
+    # gloss is not, so the test is on the whole candidate and never on a word inside it.
+    return all(t in AR_STOP for t in ar_norm(a).split())
+
+# Arabic varieties, best first. The Egyptian one leads because that is the user's own dialect;
+# the rest follow so a word like موية (Hijazi, Najdi, Sudanese) still reaches the line.
+AR_DIALECTS = ['arz', 'acw', 'ars', 'apd', 'afb', 'ajp', 'apc', 'ary', 'ayl', 'acm', 'arq', 'shu', 'abv', 'acx', 'mey', 'pga', 'xaa']
+AR_DIALECT_RANK = {c: i for i, c in enumerate(AR_DIALECTS)}
+
+def add_ar_dialect(block, w, word, lc):
+    # Wiktionary labels these with their variety, so the label is the evidence that the word is
+    # real. The sentence corpus is modern standard and would reject every dialect form in it.
+    a = ar_clean(word)
+    if not a or not re.fullmatch(r'[\u0600-\u06FF ]+', a):
+        return
+    if is_stop(a):
+        return
+    key = ar_norm(a)
+    if any(ar_norm(x) == key for x in block['r']):
+        return
+    d = block.setdefault('d', [])
+    if any(ar_norm(x) == key for _, x in d) or len(d) >= 2:
+        return
+    d.append((AR_DIALECT_RANK[lc], a))
+
+def take_trans(block, w, lst):
+    for t in lst or []:
+        if not t.get('word'):
+            continue
+        lc = t.get('lang_code')
+        if lc == 'ar':
+            add_ar(block, w, [t['word']])
+        elif lc in AR_DIALECT_RANK:
+            add_ar_dialect(block, w, t['word'], lc)
+
 def add_ar(block, w, lst):
-    kept, dropped = [], []
+    cands = []
     for a in lst:
         a = ar_clean(a)
         if not a:
             continue
-        if ar_ok(a):
-            key = ar_norm(a)
-            if any(ar_norm(x) == key for x in kept):
-                continue
+        key = ar_norm(a)
+        if any(ar_norm(x) == key for x in cands):
+            continue
+        cands.append(a)
+    if not cands:
+        return
+    # Wiktionary lists the standard Arabic translation first, so the first gloss of a line is
+    # protected: a filter whose job is removing ما must still keep ماء. Every later candidate has
+    # to prove itself against the sentence corpus, which is what keeps امو out.
+    have = {ar_norm(x) for x in block['r']}
+    kept = []
+    for a in cands:
+        if is_stop(a) or ar_norm(a) in have:
+            continue
+        if not block['r'] and not kept:
             kept.append(a)
-        else:
-            dropped.append(a)
-        if len(kept) >= 6:
-            break
-    # A rare headword can fail the corpus test on every gloss; an empty Arabic line is worse
-    # than one slightly odd word, so the best candidate stays when nothing else survives.
-    if not kept and not block['r'] and dropped:
-        kept = [dropped[0]]
+            continue
+        if ar_ok(a):
+            kept.append(a)
+    # Nothing real survived. An empty line is worse than a weak word, but a line that already
+    # has a gloss does not need padding with a function word.
+    if not kept:
+        if block['r']:
+            return
+        kept = [cands[0]]
     for a in kept:
-        block['r'].append(a)
+        if ar_norm(a) not in have:
+            block['r'].append(a)
+            have.add(ar_norm(a))
 
 n = 0
 with open(kaikki, encoding='utf-8', errors='ignore') as f:
@@ -174,19 +230,25 @@ with open(kaikki, encoding='utf-8', errors='ignore') as f:
             gl = s.get('glosses') or []
             if gl and len(block['g']) < 4 and gl[-1] not in block['g'] and len(gl[-1]) < 220:
                 block['g'].append(gl[-1])
+                # keep each sense's own labels so the card can rank a common sense above an
+                # archaic one without dropping the others from the pack
+                tg = [t for t in (s.get('tags') or []) if t in ('archaic', 'obsolete', 'figurative', 'rare', 'nonstandard', 'slang', 'dated', 'poetic', 'literary', 'historical')]
+                # "The aforementioned ..." is a pointer back to an earlier sense, not a definition
+                # a learner needs on the card, so it is treated like a marked sense.
+                low = gl[-1].lower()
+                if low.startswith('the aforementioned') or low.startswith('as above'):
+                    tg.append('reference')
+                block.setdefault('gt', []).append(tg)
             for ex in s.get('examples', []):
                 if ex.get('type', 'example') == 'example' and 15 <= len(ex.get('text', '')) <= 140 and len(block['e']) < 2 and ex['text'] not in block['e']:
                     block['e'].append(ex['text'])
             for t in s.get('translations', []):
-                if t.get('lang_code') == 'ar' and t.get('word'):
-                    add_ar(block, w, [t['word']])
+                take_trans(block, w, [t])
             for k, dst in (('synonyms', 's'), ('antonyms', 'n')):
                 for x in s.get(k, []):
                     if x.get('word') and x['word'] not in block[dst] and len(block[dst]) < 8:
                         block[dst].append(x['word'])
-        for t in d.get('translations', []):
-            if t.get('lang_code') == 'ar' and t.get('word'):
-                add_ar(block, w, [t['word']])
+        take_trans(block, w, d.get('translations', []))
         for k, dst in (('synonyms', 's'), ('antonyms', 'n')):
             for x in d.get(k, []):
                 if x.get('word') and x['word'] not in block[dst] and len(block[dst]) < 8:
@@ -212,7 +274,7 @@ CREATE TABLE forms(f TEXT PRIMARY KEY, lemma TEXT);
 CREATE TABLE arrev(a TEXT, w TEXT);
 CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);
 """)
-keep = set(words) & (wn_words | {w for w, pb in words.items() if any(b['r'] for b in pb.values())})
+keep = set(words) & (wn_words | {w for w, pb in words.items() if any(b['r'] or b.get('d') for b in pb.values())})
 keep |= (wn_words & set(words))
 cnt = 0
 allw = sorted(keep | (wn_words - set(words)))
@@ -232,7 +294,14 @@ for w in allw:
                 b['g'] = defs[:3]
             if not b['e']:
                 b['e'] = exs[:2]
-        blocks.append({k: v for k, v in b.items() if v})
+        blocks.append({k: v for k, v in b.items() if v and k != 'd'})
+        # Standard Arabic first, then at most two labelled dialect forms after it.
+        if b.get('d') and blocks:
+            have = {ar_norm(x) for x in blocks[-1].get('r', [])}
+            for _, dw in sorted(b['d']):
+                if ar_norm(dw) not in have:
+                    blocks[-1].setdefault('r', []).append(dw)
+                    have.add(ar_norm(dw))
     if not blocks:
         for pl, pname in (('n', 'noun'), ('v', 'verb'), ('a', 'adj'), ('r', 'adv')):
             syn, ant, defs, exs = wn_info(w, pl)
