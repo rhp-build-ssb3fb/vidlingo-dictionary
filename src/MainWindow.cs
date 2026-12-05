@@ -568,7 +568,8 @@ class MainWindow : Form
         Text = "VidLingo Dictionary v" + App.Ver;
         SetStyle(ControlStyles.ResizeRedraw, true);
         FormBorderStyle = FormBorderStyle.None;
-        Padding = new Padding(6);
+        Padding = new Padding(7);
+        Paint += (o, e) => PaintFrame(e.Graphics);
         Size = new Size(980, 680);
         MinimumSize = new Size(160, 120);   // he wants to shrink the window as far as he likes
         StartPosition = FormStartPosition.CenterScreen;
@@ -651,6 +652,23 @@ class MainWindow : Form
             if (hit != 0) { m.Result = (IntPtr)hit; return; }
         }
         base.WndProc(ref m);
+    }
+
+    // Classic raised silver-gray frame: highlight top-left, shadow bottom-right, then the reverse inside.
+    void PaintFrame(Graphics g)
+    {
+        var c = ClientRectangle;
+        if (c.Width < 10 || c.Height < 10) return;
+        var hi = Color.FromArgb(240, 243, 248);
+        var lo = Color.FromArgb(104, 109, 118);
+        var mid = Color.FromArgb(178, 183, 192);
+        var inHi = Color.FromArgb(214, 218, 225);
+        using (var p = new Pen(mid)) g.DrawRectangle(p, 0, 0, c.Width - 1, c.Height - 1);
+        using (var p = new Pen(hi)) { g.DrawLine(p, 1, 1, c.Width - 2, 1); g.DrawLine(p, 1, 1, 1, c.Height - 2); }
+        using (var p = new Pen(lo)) { g.DrawLine(p, 1, c.Height - 2, c.Width - 2, c.Height - 2); g.DrawLine(p, c.Width - 2, 1, c.Width - 2, c.Height - 2); }
+        using (var p = new Pen(inHi)) g.DrawRectangle(p, 2, 2, c.Width - 5, c.Height - 5);
+        using (var p = new Pen(lo)) { g.DrawLine(p, 3, 3, c.Width - 4, 3); g.DrawLine(p, 3, 3, 3, c.Height - 4); }
+        using (var p = new Pen(hi)) { g.DrawLine(p, 3, c.Height - 4, c.Width - 4, c.Height - 4); g.DrawLine(p, c.Width - 4, 3, c.Width - 4, c.Height - 4); }
     }
 
     void BuildNav()
