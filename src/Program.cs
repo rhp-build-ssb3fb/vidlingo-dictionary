@@ -95,6 +95,11 @@ class Popup : Form
     public Action OnSpeak;
     public Action OnSave;
     public double Zoom = 1.0;
+    // Same look settings as the entry pane: full or compact, font family, colour, size.
+    public string Mode = "full";
+    public string FontName = "Segoe UI";
+    public Color? MainColor;
+    public double Scale = 1.15;
     readonly Panel head = new Panel();
     readonly TextBox box = new TextBox();
     readonly Label lblCount = new Label();
@@ -212,7 +217,10 @@ class Popup : Form
     Label Mk(string t, float size, Color c, FontStyle st = FontStyle.Regular, int indent = 0)
     {
         bool rtl = Util.IsArabic(t);
-        var f = new Font("Segoe UI", (float)(size * Zoom), st);
+        if (MainColor.HasValue && (c == TextC || c == HeadC)) c = MainColor.Value;
+        Font f;
+        try { f = new Font(string.IsNullOrEmpty(FontName) ? "Segoe UI" : FontName, (float)(size * Zoom * Scale), st); }
+        catch { f = new Font("Segoe UI", (float)(size * Zoom * Scale), st); }
         int w = W - indent;
         var sz = TextRenderer.MeasureText(t, f, new Size(w, 0), TextFormatFlags.WordBreak | (rtl ? TextFormatFlags.RightToLeft : 0));
         var l = new Label { Text = t, Font = f, ForeColor = c, AutoSize = false, Width = w, Height = sz.Height + 6, Margin = new Padding(indent, 0, 0, 2), BackColor = Bg };
@@ -257,6 +265,24 @@ class Popup : Form
     }
 
     readonly HashSet<string> seenLines = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    // Compact mode: the headword and the meaning, nothing else.
+    void AddLinesCompact(string text)
+    {
+        int glosses = 0;
+        foreach (var raw in text.Split('\n'))
+        {
+            var ln = raw.Trim();
+            if (ln.Length == 0) continue;
+            if (ln.IndexOf(' ') < 0 && System.Text.RegularExpressions.Regex.IsMatch(ln, "^[A-Za-z][A-Za-z'\\-]*$")) continue;
+            if (!seenLines.Add(ln)) continue;
+            bool ar = Util.IsArabic(ln);
+            bool gloss = ln.StartsWith("- ");
+            if (!ar && !gloss) continue;
+            if (gloss && glosses++ >= 2) continue;
+            flow.Controls.Add(Mk(ln, ar ? 15f : 12f, ar ? TransC : TextC, FontStyle.Regular, 14));
+        }
+    }
 
     void AddLines(string text)
     {
@@ -304,16 +330,16 @@ class Popup : Form
             .GroupBy(x => (x.Head ?? "").Trim(), StringComparer.OrdinalIgnoreCase);
         foreach (var g in groups)
         {
-            flow.Controls.Add(Mk("\u2022 " + g.Key, 13f, HeadC, FontStyle.Bold));
+            flow.Controls.Add(Mk("\u2022 " + (Mode == "compact" ? ResultView.WithSyllables(r) : g.Key), 13f, HeadC, FontStyle.Bold));
             foreach (var e in g)
             {
-                AddLines(e.Text);
+                if (Mode == "compact") AddLinesCompact(e.Text); else AddLines(e.Text);
                 if (!string.IsNullOrEmpty(e.Example)) flow.Controls.Add(Mk(e.Example, 10.5f, Dim, FontStyle.Italic, 14));
             }
             flow.Controls.Add(Mk("[" + g.First().Dict + "]", 8.5f, Dim, FontStyle.Regular, 14));
             flow.Controls.Add(Sep(W));
         }
-        if (r.Translation != null)
+        if (r.Translation != null && Mode != "compact")
         {
             flow.Controls.Add(Mk("\u2022 " + r.Word, 13f, HeadC, FontStyle.Bold));
             flow.Controls.Add(Mk(r.Translation, 14f, TransC, FontStyle.Regular, 14));
@@ -321,13 +347,14 @@ class Popup : Form
         }
         foreach (var d in r.Defs)
         {
+            if (Mode == "compact") break;
             flow.Controls.Add(Mk("[" + d.Pos + "]", 10.5f, PosC, FontStyle.Bold));
             MkBidi(d.Text, 11.5f, TextC, FontStyle.Regular, 14);
             AddTr(d.Text, 24);
             if (!string.IsNullOrEmpty(d.Example)) flow.Controls.Add(Mk("\u201C" + d.Example + "\u201D", 10.5f, Dim, FontStyle.Italic, 14));
             AddTr(d.Example, 24);
         }
-        if (r.Examples.Count > 0)
+        if (r.Examples.Count > 0 && Mode != "compact")
         {
             flow.Controls.Add(Sep(W));
             flow.Controls.Add(Mk("Examples", 10.5f, PosC, FontStyle.Bold));
@@ -429,6 +456,10 @@ class App : ApplicationContext
         System.Threading.Tasks.Task.Run(() => { Dicts.Load(); Dicts.Dirty = true; });
         History.Load();
         pop.Zoom = S.Zoom;
+        pop.Mode = S.CardMode ?? "full";
+        pop.FontName = S.CardFont ?? "Segoe UI";
+        try { pop.MainColor = string.IsNullOrWhiteSpace(S.CardColor) ? (Color?)null : ColorTranslator.FromHtml(S.CardColor); } catch { pop.MainColor = null; }
+        pop.Scale = S.CardSize <= 0 ? 1.15 : S.CardSize;
         pop.OnZoom = z => { S.Zoom = z; S.Save(); };
         pop.OnSpeak = () => Speak(pop.Cur);
         pop.OnSave = () => SaveWord(pop.Cur);
@@ -441,7 +472,11 @@ class App : ApplicationContext
             int my = ++gen;
             pop.Present(new Result { Word = w, Loading = true }, pop.Anchor, false);
             var r = await Lookup.Run(w, S, new[] { w });
-            if (my == gen) { pop.Present(r, pop.Anchor, false); if (r.Offline.Count + r.Defs.Count > 0 || r.Translation != null) History.Add(w); }
+            if (my == gen)
+            {
+                pop.Present(r, pop.Anchor, false);
+                if (r.Offline.Count + r.Defs.Count > 0 || r.Translation != null) Lookups.Remember(w);
+            }
         };
         var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
@@ -532,7 +567,7 @@ class App : ApplicationContext
         var r = await Lookup.Run(word, S, phrases.ToArray());
         if (my != gen) return;
         pop.Present(r, p, !pop.UserPinned);
-        if (r.Offline.Count + r.Defs.Count > 0 || r.Translation != null) History.Add(word);
+        if (r.Offline.Count + r.Defs.Count > 0 || r.Translation != null) Lookups.Remember(word);
     }
 
     public static List<string> VoiceNames()
