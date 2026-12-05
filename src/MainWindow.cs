@@ -518,7 +518,7 @@ class MainWindow : Form
     readonly NumericUpDown nudDwell = new NumericUpDown();
     Panel side, strip, hdr;
     readonly ToolTip tt = new ToolTip { InitialDelay = 250, ReshowDelay = 100, AutoPopDelay = 8000 };
-    readonly System.Windows.Forms.Timer liveT = new System.Windows.Forms.Timer { Interval = 220 };
+    readonly System.Windows.Forms.Timer liveT = new System.Windows.Forms.Timer { Interval = 300 };
     readonly System.Windows.Forms.Timer idleT = new System.Windows.Forms.Timer { Interval = 900 };
     readonly FlowLayoutPanel sugBar = new FlowLayoutPanel();
     readonly CheckBox cbAuto = new CheckBox(), cbCompact = new CheckBox();
@@ -807,7 +807,7 @@ class MainWindow : Form
         box.ForeColor = Th.UiText;
         box.BorderStyle = BorderStyle.FixedSingle;
         box.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-        box.TextChanged += (o, e) => { if (settingText) return; liveT.Stop(); idleT.Stop(); liveT.Start(); idleT.Start(); };
+        box.TextChanged += (o, e) => { if (settingText) return; liveT.Stop(); idleT.Stop(); if ((box.Text ?? "").Trim().Length >= 2) liveT.Start(); idleT.Start(); };
         box.KeyDown += (o, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; DoSearch(false, true); } };
         top.Controls.Add(box);
         var go = Btn("Search", 74, (o, e) => DoSearch(false, true));
@@ -877,7 +877,7 @@ class MainWindow : Form
         plus.Click += (o, e) => NewTab();
         tt.SetToolTip(plus, "New tab (Ctrl+T)");
         tabBar.Controls.Add(plus);
-        tabBar.Visible = tabs.Count > 1;
+        tabBar.Visible = true;
         tabBar.ResumeLayout(true);
     }
 
@@ -1045,6 +1045,7 @@ class MainWindow : Form
             UpdateRecent();
             return;
         }
+        if (live && w.Length < 2) return;
         int my = ++gen;
         UpdateSug(w);
         view.Zoom = S.Zoom;
@@ -1056,7 +1057,7 @@ class MainWindow : Form
         try { r = WithRelated(r, w, live ? 15 : 8); } catch { }
         cur = r;
         tabs[active].Query = w;
-        tabs[active].Title = w;
+        if (w.Length > 0) tabs[active].Title = w;   // never blank the tab name
         tabs[active].R = r;
         RebuildTabs();
         int n = view.Render(r);
