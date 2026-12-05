@@ -118,7 +118,7 @@ jobs:
 
           - ``VidLingoDictionary-Setup-v$env:VER.exe``: installer. On first run the app offers the offline dictionary data (about 26 MB).
           - ``VidLingoDictionary-v$env:VER-win-x64-portable.zip``: unzip anywhere and run ``VidLingoDictionary.exe``.
-          - ``vidlingo-dictionary-$env:VER.zip``: the offline English-Arabic dictionary pack, for installing by hand (More > Dictionaries > Install from zip...).
+          - ``vidlingo-dictionary-$env:VER.zip``: the offline English-Arabic dictionary pack, for installing by hand (Install from zip... on the Dictionaries tab).
 
           Needs Windows 10 (version 1903 or later) or Windows 11 (.NET Framework 4.8, already included). Hold Ctrl and rest the mouse on any word to look it up. See README and THIRD_PARTY_NOTICES.md (GPL-3.0-or-later app; dictionary data CC BY-SA 4.0).
           "@
