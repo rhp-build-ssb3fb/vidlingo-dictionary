@@ -231,6 +231,30 @@ class Popup : Form
         if (tr != null && key != null && tr.TryGetValue(key, out t)) flow.Controls.Add(Mk(t, 11.5f, TransC, FontStyle.Regular, indent));
     }
 
+    static List<string> Runs(string text)
+    {
+        var runs = new List<string>();
+        if (string.IsNullOrEmpty(text)) return runs;
+        var sb = new System.Text.StringBuilder();
+        bool? ar = null;
+        foreach (var ch in text)
+        {
+            bool isAr = (ch >= 0x0600 && ch <= 0x06FF) || (ch >= 0x0750 && ch <= 0x077F) || (ch >= 0xFB50 && ch <= 0xFEFF);
+            bool neutral = char.IsWhiteSpace(ch) || char.IsPunctuation(ch) || char.IsSymbol(ch);
+            if (ar == null || neutral || isAr == ar.Value) { if (!neutral) ar = isAr; sb.Append(ch); }
+            else { runs.Add(sb.ToString().Trim()); sb.Clear(); sb.Append(ch); ar = isAr; }
+        }
+        if (sb.Length > 0) runs.Add(sb.ToString().Trim());
+        return runs.Where(x => x.Length > 0).ToList();
+    }
+
+    void MkBidi(string t, float size, Color c, FontStyle st, int indent)
+    {
+        var rs = Runs(t ?? "");
+        if (rs.Count <= 1) { flow.Controls.Add(Mk(t, size, c, st, indent)); return; }
+        foreach (var r in rs) flow.Controls.Add(Mk(r, size, c, st, indent));
+    }
+
     void AddLines(string text)
     {
         foreach (var raw in text.Split('\n'))
@@ -242,11 +266,11 @@ class Popup : Form
                 int c = ln.IndexOf(']');
                 flow.Controls.Add(Mk(ln.Substring(0, c + 1), 10.5f, PosC, FontStyle.Bold, 14));
                 var rest = ln.Substring(c + 1).Trim();
-                if (rest.Length > 0) { flow.Controls.Add(Mk(rest, 12f, Util.IsArabic(rest) ? TransC : TextC, FontStyle.Regular, 24)); AddTr(rest, 34); }
+                if (rest.Length > 0) { MkBidi(rest, 12f, Util.IsArabic(rest) ? TransC : TextC, FontStyle.Regular, 24); AddTr(rest, 34); }
             }
             else if (ln[0] == '=') flow.Controls.Add(Mk(ln, 10.5f, Dim, FontStyle.Regular, 24));
-            else if (ln[0] == '"') { flow.Controls.Add(Mk(ln, 10.5f, Dim, FontStyle.Italic, 24)); AddTr(ln, 34); }
-            else flow.Controls.Add(Mk(ln, 12f, Util.IsArabic(ln) ? TransC : TextC, FontStyle.Regular, 14));
+            else if (ln[0] == '"') { MkBidi(ln, 10.5f, Dim, FontStyle.Italic, 24); AddTr(ln, 34); }
+            else MkBidi(ln, 12f, Util.IsArabic(ln) ? TransC : TextC, FontStyle.Regular, 14);
         }
     }
 
@@ -280,7 +304,7 @@ class Popup : Form
         foreach (var d in r.Defs)
         {
             flow.Controls.Add(Mk("[" + d.Pos + "]", 10.5f, PosC, FontStyle.Bold));
-            flow.Controls.Add(Mk(d.Text, 11.5f, TextC, FontStyle.Regular, 14));
+            MkBidi(d.Text, 11.5f, TextC, FontStyle.Regular, 14);
             AddTr(d.Text, 24);
             if (!string.IsNullOrEmpty(d.Example)) flow.Controls.Add(Mk("\u201C" + d.Example + "\u201D", 10.5f, Dim, FontStyle.Italic, 14));
             AddTr(d.Example, 24);
@@ -291,8 +315,8 @@ class Popup : Form
             flow.Controls.Add(Mk("Examples", 10.5f, PosC, FontStyle.Bold));
             foreach (var ex in r.Examples)
             {
-                flow.Controls.Add(Mk(ex[0], 10.5f, TextC, FontStyle.Regular, 8));
-                flow.Controls.Add(Mk(ex[1], 11f, TransC, FontStyle.Regular, 8));
+                MkBidi(ex[0], 10.5f, TextC, FontStyle.Regular, 8);
+                MkBidi(ex[1], 11f, TransC, FontStyle.Regular, 8);
             }
         }
         if (n == 0 && !r.Loading) flow.Controls.Add(Mk("No result (offline). Check the connection or add a dictionary.", 10.5f, Dim));
