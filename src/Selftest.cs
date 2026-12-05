@@ -177,13 +177,20 @@ public static class Selftest
             var hyphen = Util.Syllabify("well-known");
             RequireEq(hyphen.Count, 1, "a word with a hyphen is not guessed at");
             // the shipped dictionary carries Wiktionary hyphenation; when it does, it wins over the rules
-            var found = Dicts.Find("dictionary");
-            if (found.Count > 0 && found[0].Syllables.Count > 1)
+            // the shipped dictionary carries Wiktionary hyphenation; when it does, it wins over the rules
+            int withData = 0;
+            foreach (var word in new[] { "dictionary", "water", "encyclopedia", "thesaurus" })
             {
-                RequireEq(string.Concat(found[0].Syllables).ToLowerInvariant(), "dictionary", "the data split must spell the word");
-                Console.WriteLine("data syllables: " + string.Join("\u00B7", found[0].Syllables));
+                foreach (var e in Dicts.Find(word))
+                {
+                    if (e.Syllables == null || e.Syllables.Count < 2) continue;
+                    RequireEq(string.Concat(e.Syllables).ToLowerInvariant(), word, "the data split must spell " + word);
+                    withData++;
+                    Console.WriteLine("data syllables: " + word + " -> " + string.Join("\u00B7", e.Syllables));
+                    break;
+                }
             }
-            else Console.WriteLine("no hyphenation in this dict.db for dictionary, rules used");
+            Console.WriteLine("words with hyphenation data: " + withData + " of 4");
         });
 
         Check("card: compact mode shows less than full", () =>
