@@ -136,16 +136,16 @@ class Popup : Form
             else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; Hide(); }
         };
         head.Controls.Add(box);
-        head.Controls.Add(Btn("\u2715", W - 30, 0, (o, e) => Hide()));
+        head.Controls.Add(Btn("\u2715", W - 30, 0, (o, e) => Hide(), null, "close"));
         lblCount.AutoSize = true;
         lblCount.Location = new Point(0, 42);
         lblCount.ForeColor = Dim;
         lblCount.Font = new Font("Segoe UI Semibold", 10f);
         head.Controls.Add(lblCount);
-        head.Controls.Add(Btn("\u2605", W - 30, 36, (o, e) => { if (OnSave != null) OnSave(); }, bSave));
-        head.Controls.Add(Btn("\U0001F50A", W - 64, 36, (o, e) => { if (OnSpeak != null) OnSpeak(); }));
-        head.Controls.Add(Btn("\U0001F4CC", W - 166, 36, (o, e) => { UserPinned = !UserPinned; }));
-        head.Controls.Add(Btn("\u2922", W - 200, 36, (o, e) => { if (OnOpenMain != null) OnOpenMain(); }));
+        head.Controls.Add(Btn("\u2605", W - 30, 36, (o, e) => { if (OnSave != null) OnSave(); }, bSave, "star-on"));
+        head.Controls.Add(Btn("\U0001F50A", W - 64, 36, (o, e) => { if (OnSpeak != null) OnSpeak(); }, null, "speaker"));
+        head.Controls.Add(Btn("\U0001F4CC", W - 166, 36, (o, e) => { UserPinned = !UserPinned; }, null, "pin"));
+        head.Controls.Add(Btn("\u2922", W - 200, 36, (o, e) => { if (OnOpenMain != null) OnOpenMain(); }, null, "open"));
         head.Controls.Add(Btn("A+", W - 98, 36, (o, e) => SetZoom(Zoom + 0.15)));
         head.Controls.Add(Btn("A\u2212", W - 132, 36, (o, e) => SetZoom(Zoom - 0.15)));
         foreach (Control hc in head.Controls)
@@ -192,9 +192,10 @@ class Popup : Form
         if (Cur != null) Present(Cur, Anchor, false);
     }
 
-    Button Btn(string t, int x, int y, EventHandler click, Button reuse = null)
+    Button Btn(string t, int x, int y, EventHandler click, Button reuse = null, string icon = null)
     {
         var b = reuse ?? new Button();
+        if (icon != null) Icons.Apply(b, icon, 16);
         b.Text = t;
         b.Location = new Point(x, y);
         b.Size = new Size(30, 28);
