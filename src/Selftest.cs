@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Drawing;
+using System.Windows.Forms;
 
 /// <summary>
 /// Headless checks for the dictionary app: settings, the shared word store, SRS, backup round trip,
@@ -202,6 +204,63 @@ public static class Selftest
         foreach (var l in Lines) Console.WriteLine(l);
         try { Directory.Delete(_dir, true); } catch { }
         return _fail == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// Offscreen pictures of the real screens for CI: the main window at 980 and 600 wide with an entry
+    /// looked up, and the hover popup. WinForms draws itself into a bitmap, no desktop needed.
+    /// </summary>
+    public static int Render(string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        int failures = 0;
+        try { Dicts.Load(); } catch { }
+        foreach (var width in new[] { 980, 600 })
+        {
+            try
+            {
+                var f = new MainWindow(Settings.Load(), () => { }, () => { }, r => { }, r => { }, z => { });
+                f.Width = width;
+                f.Height = 720;
+                f.StartPosition = FormStartPosition.Manual;
+                f.Location = new Point(-20000, -20000);
+                f.ShowInTaskbar = false;
+                f.Show();
+                Application.DoEvents();
+                try { f.Lookup("water"); } catch { }
+                Application.DoEvents();
+                var bmp = new Bitmap(f.Width, f.Height);
+                f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                string path = Path.Combine(outDir, "dictionary-" + width + ".png");
+                bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+                Console.WriteLine("rendered " + path + " (" + new FileInfo(path).Length + " bytes)");
+                f.Close();
+            }
+            catch (Exception ex)
+            {
+                failures++;
+                Console.WriteLine("render failed at " + width + ": " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+        try
+        {
+            using (var pop = new Popup())
+            {
+                pop.Width = 460; pop.Height = 320;
+                pop.Show();
+                Application.DoEvents();
+                var bmp = new Bitmap(pop.Width, pop.Height);
+                pop.DrawToBitmap(bmp, new Rectangle(0, 0, pop.Width, pop.Height));
+                string path = Path.Combine(outDir, "dictionary-popup.png");
+                bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+                Console.WriteLine("rendered " + path + " (" + new FileInfo(path).Length + " bytes)");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("popup render skipped: " + ex.GetType().Name + ": " + ex.Message);
+        }
+        return failures == 0 ? 0 : 1;
     }
 }
 
