@@ -166,6 +166,60 @@ public static class Selftest
             Require(!string.IsNullOrEmpty(Dicts.SharedRoot), "shared root empty");
         });
 
+        Check("syllables: real data when the dictionary has it, rules otherwise", () =>
+        {
+            var parts = Util.Syllabify("dictionary");
+            Require(parts.Count >= 2, "the rule splitter found no syllable break in dictionary");
+            RequireEq(string.Concat(parts), "dictionary", "the split must keep every letter in order");
+            foreach (var p in parts) Require(p.Length > 0, "an empty syllable");
+            var shortWord = Util.Syllabify("cat");
+            RequireEq(shortWord.Count, 1, "a three letter word stays whole");
+            var hyphen = Util.Syllabify("well-known");
+            RequireEq(hyphen.Count, 1, "a word with a hyphen is not guessed at");
+            // the shipped dictionary carries Wiktionary hyphenation; when it does, it wins over the rules
+            var found = Dicts.Find("dictionary");
+            if (found.Count > 0 && found[0].Syllables.Count > 1)
+            {
+                RequireEq(string.Concat(found[0].Syllables).ToLowerInvariant(), "dictionary", "the data split must spell the word");
+                Console.WriteLine("data syllables: " + string.Join("\u00B7", found[0].Syllables));
+            }
+            else Console.WriteLine("no hyphenation in this dict.db for dictionary, rules used");
+        });
+
+        Check("card: compact mode shows less than full", () =>
+        {
+            var r = new Result { Word = "water" };
+            try { r.Offline.AddRange(Dicts.Find("water")); } catch { }
+            if (r.Offline.Count == 0) throw new SkipException("no offline dictionary loaded");
+            int Count(string mode)
+            {
+                using (var v = new ResultView())
+                {
+                    v.Width = 600;
+                    v.Mode = mode;
+                    v.Render(r);
+                    return v.ControlCount();
+                }
+            }
+            int full = Count("full");
+            int compact = Count("compact");
+            Require(full > 0 && compact > 0, "a mode rendered nothing");
+            Require(compact < full, "compact mode is not smaller than full (" + compact + " vs " + full + ")");
+            Console.WriteLine("card controls: full " + full + ", compact " + compact);
+        });
+
+        Check("lookup: a word lands in the history and the memorisation list", () =>
+        {
+            string word = "verify" + Guid.NewGuid().ToString("N").Substring(0, 6);
+            Lookups.Remember(word);
+            bool inHistory = false;
+            try { inHistory = History.Search(word).Any(x => string.Equals(x.Word, word, StringComparison.OrdinalIgnoreCase)); } catch { }
+            Require(inHistory, "the word is not in the search history");
+            bool inSrs = false;
+            try { inSrs = Srs.Load().ContainsKey(word); } catch { }
+            Require(inSrs, "the word is not in the memorisation list");
+        });
+
         Check("culture: ar-EG process culture does not break parsing or formatting", () =>
         {
             var ar = new CultureInfo("ar-EG");
@@ -229,6 +283,7 @@ public static class Selftest
                 Application.DoEvents();
                 try { f.Lookup("water"); } catch { }
                 Application.DoEvents();
+                if (width == 980) RenderCompact(f, outDir);
                 var bmp = new Bitmap(f.Width, f.Height);
                 f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
                 string path = Path.Combine(outDir, "dictionary-" + width + ".png");
@@ -242,6 +297,22 @@ public static class Selftest
                 Console.WriteLine("render failed at " + width + ": " + ex.GetType().Name + ": " + ex.Message);
             }
         }
+        static void RenderCompact(MainWindow f, string outDir)
+        {
+            try
+            {
+                f.SelfTestCardMode("compact");
+                Application.DoEvents();
+                var bmp = new Bitmap(f.Width, f.Height);
+                f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                string path = Path.Combine(outDir, "dictionary-compact-980.png");
+                bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+                Console.WriteLine("rendered " + path + " (" + new FileInfo(path).Length + " bytes)");
+                f.SelfTestCardMode("full");
+            }
+            catch (Exception ex) { Console.WriteLine("compact render failed: " + ex.GetType().Name + ": " + ex.Message); }
+        }
+
         try
         {
             var s24 = Icons.Get("search", 24);
