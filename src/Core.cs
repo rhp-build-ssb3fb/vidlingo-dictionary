@@ -427,6 +427,73 @@ public static class Dicts
     public static string Status = "";
 
     class CachedFile { public long Size; public DateTime MTime; public Dictionary<string, List<Entry>> Map; }
+
+    // Parsed dictionaries are also kept on disk, one file per dictionary file, named after the
+    // file's path, size and write time. The next start reads that instead of parsing again.
+    static string CacheDir { get { return Path.Combine(Settings.Dir, "cache"); } }
+    static readonly HashSet<string> cacheUsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    static readonly object cacheLock = new object();
+
+    static string CachePath(string f, long size, DateTime mtime)
+    {
+        var key = f.ToLowerInvariant() + "|" + size + "|" + mtime.Ticks;
+        using (var sha = System.Security.Cryptography.SHA1.Create())
+        {
+            var h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(key));
+            var sb = new System.Text.StringBuilder(h.Length * 2);
+            foreach (var b in h) sb.Append(b.ToString("x2"));
+            return Path.Combine(CacheDir, sb.ToString() + ".bin");
+        }
+    }
+
+    static Dictionary<string, List<Entry>> ReadCache(string path)
+    {
+        using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16))
+        using (var r = new BinaryReader(fs, System.Text.Encoding.UTF8))
+        {
+            if (r.ReadInt32() != 2) return null;
+            int n = r.ReadInt32();
+            if (n < 0 || n > 5000000) return null;
+            var m = new Dictionary<string, List<Entry>>(n);
+            for (int i = 0; i < n; i++)
+            {
+                var key = r.ReadString();
+                int c = r.ReadInt32();
+                if (c < 0 || c > 1000000) return null;
+                var list = new List<Entry>(c);
+                for (int j = 0; j < c; j++)
+                    list.Add(new Entry { Head = r.ReadString(), Text = r.ReadString(), Dict = r.ReadString(), Example = r.ReadString() });
+                m[key] = list;
+            }
+            return m;
+        }
+    }
+
+    static void WriteCache(string path, Dictionary<string, List<Entry>> m)
+    {
+        Directory.CreateDirectory(CacheDir);
+        var tmp = path + ".tmp";
+        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+        using (var w = new BinaryWriter(fs, System.Text.Encoding.UTF8))
+        {
+            w.Write(2);
+            w.Write(m.Count);
+            foreach (var kv in m)
+            {
+                w.Write(kv.Key);
+                w.Write(kv.Value.Count);
+                foreach (var e in kv.Value)
+                {
+                    w.Write(e.Head ?? "");
+                    w.Write(e.Text ?? "");
+                    w.Write(e.Dict ?? "");
+                    w.Write(e.Example ?? "");
+                }
+            }
+        }
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
+        File.Move(tmp, path);
+    }
     static readonly Dictionary<string, CachedFile> fileCache = new Dictionary<string, CachedFile>(StringComparer.OrdinalIgnoreCase);
 
     // Parses one dictionary file into its own map. Files that have not changed since the last
@@ -449,6 +516,23 @@ public static class Dicts
         try { var fi = new FileInfo(f); size = fi.Length; mtime = fi.LastWriteTimeUtc; } catch { }
         CachedFile cached;
         if (fileCache.TryGetValue(f, out cached) && cached.Size == size && cached.MTime == mtime) return cached.Map;
+
+        string cpath = null;
+        try { cpath = CachePath(f, size, mtime); } catch { }
+        if (cpath != null && File.Exists(cpath))
+        {
+            try
+            {
+                var cm = ReadCache(cpath);
+                if (cm != null)
+                {
+                    lock (cacheLock) cacheUsed.Add(cpath);
+                    fileCache[f] = new CachedFile { Size = size, MTime = mtime, Map = cm };
+                    return cm;
+                }
+            }
+            catch { }
+        }
 
         var m = new Dictionary<string, List<Entry>>();
         try
@@ -496,6 +580,10 @@ public static class Dicts
         }
         catch { }
         fileCache[f] = new CachedFile { Size = size, MTime = mtime, Map = m };
+        if (cpath != null && m.Count > 0)
+        {
+            try { WriteCache(cpath, m); lock (cacheLock) cacheUsed.Add(cpath); } catch { }
+        }
         return m;
     }
 
@@ -549,6 +637,23 @@ public static class Dicts
         map = m;
         Count = m.Values.Sum(v => v.Count);
         Status = Count + " entries from " + m.Count + " headwords";
+        PruneCache();
+    }
+
+    // Deletes cache files for dictionaries that are no longer there.
+    static void PruneCache()
+    {
+        try
+        {
+            if (!Directory.Exists(CacheDir)) return;
+            HashSet<string> keep;
+            lock (cacheLock) keep = new HashSet<string>(cacheUsed, StringComparer.OrdinalIgnoreCase);
+            foreach (var f in Directory.GetFiles(CacheDir, "*.bin"))
+                if (!keep.Contains(f)) { try { File.Delete(f); } catch { } }
+            foreach (var f in Directory.GetFiles(CacheDir, "*.tmp"))
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromHours(1)) { try { File.Delete(f); } catch { } }
+        }
+        catch { }
     }
 
     static readonly List<string> report = new List<string>();
