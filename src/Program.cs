@@ -40,6 +40,13 @@ static class Program
         using (var mtx = new Mutex(true, "VidLingoDictionarySingleInstance", out created))
         {
             if (!created) return;
+            // Numbers, dates and sorting must not follow the machine's language: on an Arabic
+            // Windows the culture is ar-EG and culture-sensitive parsing of files breaks.
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            System.Globalization.CultureInfo.DefaultThreadCurrentCulture = inv;
+            System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = inv;
+            System.Threading.Thread.CurrentThread.CurrentCulture = inv;
+            System.Threading.Thread.CurrentThread.CurrentUICulture = inv;
             Compat.SetDpiAware();
             Application.EnableVisualStyles();
             // keep a readable record of a crash instead of a silent disappear
