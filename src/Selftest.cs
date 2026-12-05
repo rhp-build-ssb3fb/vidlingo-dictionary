@@ -281,6 +281,7 @@ public static class Selftest
             Console.Out.Flush();
             try { File.AppendAllText(Path.Combine(outDir, "render-markers.txt"), stage + Environment.NewLine); } catch { }
         }
+        MainWindow.Trace = m => Mark("ctor: " + m);
         Mark("start");
         try { Dicts.Load(); } catch { }
         Mark("dictionaries loaded");
