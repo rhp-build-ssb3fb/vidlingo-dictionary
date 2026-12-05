@@ -279,6 +279,7 @@ class MainWindow : Form
     readonly ResultView view = new ResultView();
     readonly ListView lv = new ListView();
     readonly Label lblDicts = new Label();
+    readonly Label lblStatus = new Label { AutoSize = true, ForeColor = Dim, Font = new Font("Segoe UI", 9f), Text = "Loading dictionaries..." };
     readonly CheckBox cbEnabled = new CheckBox(), cbOcr = new CheckBox(), cbStart = new CheckBox();
     readonly ComboBox cbTrig = new ComboBox(), cbLang = new ComboBox();
     readonly NumericUpDown nudDwell = new NumericUpDown();
@@ -335,6 +336,14 @@ class MainWindow : Form
         ForeColor = Th.UiText;
         Font = new Font("Segoe UI", 10f);
         Shown += (o, e) => { try { if (!VidPack.Available) PackInstall.AskAndInstall(this); } catch { } };
+        Dicts.Progress = (d, t, n) =>
+        {
+            try { BeginInvoke(new Action(() => { lblStatus.Text = "Loading dictionaries " + d + "/" + t + " - " + n; PlaceStatus(); })); } catch { }
+        };
+        Dicts.Loaded = () =>
+        {
+            try { BeginInvoke(new Action(() => { lblStatus.Text = Dicts.Status; PlaceStatus(); })); } catch { }
+        };
         BuildNav();
         BuildDict();
         BuildDicts();
@@ -406,8 +415,8 @@ class MainWindow : Form
 
     void BuildNav()
     {
-        strip = new Panel { Dock = DockStyle.Top, Height = 30, BackColor = Side, Cursor = Cursors.SizeAll };
-        var title = new Label { Text = "\u2261  VidLingo Dictionary v" + App.Ver, ForeColor = Dim, Location = new Point(10, 6), AutoSize = true, Font = new Font("Segoe UI", 9.5f) };
+        strip = new Panel { Dock = DockStyle.Top, Height = 26, BackColor = Side, Cursor = Cursors.SizeAll };
+        var title = new Label { Text = "\u2261  VidLingo Dictionary v" + App.Ver, ForeColor = Dim, Location = new Point(10, 4), AutoSize = true, Font = new Font("Segoe UI", 9f) };
         strip.Controls.Add(title);
         MouseEventHandler drag = (o, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, 2, 0); } };
         strip.MouseDown += drag;
@@ -417,7 +426,7 @@ class MainWindow : Form
         for (int i = 0; i < 3; i++)
         {
             int k = i;
-            var cb = new Button { Text = glyphs[i], Dock = DockStyle.Right, Width = 44, FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Side, TabStop = false };
+            var cb = new Button { Text = glyphs[i], Dock = DockStyle.Right, Width = 40, FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Side, TabStop = false };
             cb.FlatAppearance.BorderSize = 0;
             cb.Click += (o, e) =>
             {
@@ -428,38 +437,39 @@ class MainWindow : Form
             tt.SetToolTip(cb, k == 0 ? "Close to the tray (VidLingo Dictionary keeps running)" : k == 1 ? "Maximize or restore" : "Minimize");
             strip.Controls.Add(cb);
         }
-        btnMode = new Button { Text = "\u25AD", Dock = DockStyle.Right, Width = 44, FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Side, TabStop = false };
+        btnMode = new Button { Text = "\u25AD", Dock = DockStyle.Right, Width = 40, FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Side, TabStop = false };
         btnMode.FlatAppearance.BorderSize = 0;
         btnMode.Click += (o, e) => SetCompact(!S.Compact);
         strip.Controls.Add(btnMode);
-        side = new Panel { Dock = DockStyle.Top, Height = 42, BackColor = Bg };
+        side = new Panel { Dock = DockStyle.Top, Height = 30, BackColor = Bg };
         var names = new[] { "Dictionary", "History", "Dictionaries", "Settings" };
         for (int i = 0; i < 4; i++)
         {
             int k = i;
-            var b = new Button { Text = names[i], Location = new Point(8 + i * 130, 4), Size = new Size(126, 34), FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Bg, Font = new Font("Segoe UI", 10.5f) };
+            var b = new Button { Text = names[i], Location = new Point(6 + i * 112, 2), Size = new Size(108, 26), FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Bg, Font = new Font("Segoe UI", 9.5f) };
             b.FlatAppearance.BorderSize = 0;
             b.Click += (o, e) => Select(k);
             nav[i] = b;
             tt.SetToolTip(b, new[] { "Look up words and read definitions (Ctrl+T opens a new tab)", "Words you searched before", "Manage dictionaries and watched folders", "Hover, language and other options" }[i]);
             side.Controls.Add(b);
         }
-        tb = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, BackColor = Th.Tool, Padding = new Padding(8, 6, 0, 0), WrapContents = false };
-        starBtn = Btn("\u2606", 42, (o, e) => { if (cur != null) { save(cur); RefreshStar(); } }, "Save this word to your favourites");
-        tb.Controls.Add(Btn("\U0001F50D", 42, (o, e) => Select(0), "Dictionary: search and read definitions"));
+        side.Controls.Add(lblStatus);
+        side.Resize += (o, e) => PlaceStatus();
+        tb = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, BackColor = Th.Tool, Padding = new Padding(6, 3, 0, 0), WrapContents = false };
+        starBtn = Btn("\u2606", 30, (o, e) => { if (cur != null) { save(cur); RefreshStar(); } }, "Save this word to your favourites");
+        tb.Controls.Add(Btn("\U0001F50D", 30, (o, e) => Select(0), "Dictionary: search and read definitions"));
         tb.Controls.Add(starBtn);
-        tb.Controls.Add(Btn("\U0001F50A", 42, (o, e) => { if (cur != null) speak(cur); }, "Pronounce the word"));
-        tb.Controls.Add(Btn("\U0001F4D1", 42, (o, e) => Select(4), "Favourites: your saved words"));
-        tb.Controls.Add(Btn("\U0001F3AF", 42, (o, e) => Select(5), "Quiz: test yourself on your favourite words"));
-        tb.Controls.Add(Btn("\U0001F552", 42, (o, e) => Select(1), "History of searched words"));
-        tb.Controls.Add(Btn("\U0001F4DA", 42, (o, e) => Select(2), "Dictionaries and watched folders"));
-        tb.Controls.Add(Btn("\u2699", 42, (o, e) => Select(3), "Settings"));
-        tb.Controls.Add(Btn("A\u2212", 44, (o, e) => Zoom(-0.15), "Smaller text"));
-        tb.Controls.Add(Btn("A+", 44, (o, e) => Zoom(0.15), "Bigger text"));
+        tb.Controls.Add(Btn("\U0001F50A", 30, (o, e) => { if (cur != null) speak(cur); }, "Pronounce the word"));
+        tb.Controls.Add(Btn("\U0001F4D1", 30, (o, e) => Select(4), "Favourites: your saved words"));
+        tb.Controls.Add(Btn("\U0001F3AF", 30, (o, e) => Select(5), "Quiz: test yourself on your favourite words"));
+        tb.Controls.Add(Btn("\U0001F552", 30, (o, e) => Select(1), "History of searched words"));
+        tb.Controls.Add(Btn("\U0001F4DA", 30, (o, e) => Select(2), "Dictionaries and watched folders"));
+        tb.Controls.Add(Btn("\u2699", 30, (o, e) => Select(3), "Settings"));
+        tb.Controls.Add(Btn("A\u2212", 32, (o, e) => Zoom(-0.15), "Smaller text"));
+        tb.Controls.Add(Btn("A+", 32, (o, e) => Zoom(0.15), "Bigger text"));
         Controls.Add(side);
         Controls.Add(tb);
         BuildHeader();
-        Controls.Add(hdr);
         Controls.Add(strip);
     }
 
@@ -505,6 +515,11 @@ class MainWindow : Form
         if (i == 0) box.Focus();
     }
 
+    void PlaceStatus()
+    {
+        try { lblStatus.Location = new Point(Math.Max(0, side.Width - lblStatus.Width - 14), 6); } catch { }
+    }
+
     public void ShowPacks()
     {
         ShowMain();
@@ -530,7 +545,7 @@ class MainWindow : Form
 
     Button Btn(string t, int w, EventHandler click, string tip = null)
     {
-        var b = new Btn3D { Text = t, Size = new Size(w, 34), FlatStyle = FlatStyle.Flat, BackColor = Field, ForeColor = Th.UiText, Font = new Font("Segoe UI Emoji", 10f), Margin = new Padding(4, 0, 0, 0) };
+        var b = new Btn3D { Text = t, Size = new Size(w, 28), FlatStyle = FlatStyle.Flat, BackColor = Field, ForeColor = Th.UiText, Font = new Font("Segoe UI Emoji", 9f), Margin = new Padding(3, 0, 0, 0) };
         b.FlatAppearance.BorderSize = 0;
         b.Click += click;
         if (tip != null) tt.SetToolTip(b, tip);
@@ -724,6 +739,25 @@ class MainWindow : Form
         sugBar.ResumeLayout(true);
     }
 
+    // With an empty search box, offer the words looked up most recently.
+    void UpdateRecent()
+    {
+        sugBar.SuspendLayout();
+        foreach (Control c in sugBar.Controls.Cast<Control>().ToList()) { sugBar.Controls.Remove(c); c.Dispose(); }
+        var list = History.Search("").Take(12).ToList();
+        foreach (var it in list)
+        {
+            var word = it.Word;
+            var b = new Button { Text = word, AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Field, ForeColor = Color.FromArgb(97, 175, 239), Margin = new Padding(4, 2, 0, 2), Height = 26, TabStop = false };
+            b.FlatAppearance.BorderSize = 0;
+            b.Click += (o, e) => { SetBox(word); DoSearch(false, true); };
+            tt.SetToolTip(b, "Look up " + word + " again (last searched " + it.Time.ToString("g") + ")");
+            sugBar.Controls.Add(b);
+        }
+        sugBar.Visible = list.Count > 0;
+        sugBar.ResumeLayout(true);
+    }
+
     void ApplyMode()
     {
         bool c = S.Compact;
@@ -762,7 +796,7 @@ class MainWindow : Form
             lblCount.Text = "";
             cur = null;
             tabs[active].R = null;
-            UpdateSug("");
+            UpdateRecent();
             return;
         }
         int my = ++gen;
