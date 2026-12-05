@@ -50,28 +50,45 @@ public class Settings
 
     public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VidLingoDictionary");
 
+    public static string SettingsPath => Path.Combine(Dir, "settings.json");
+
     public static Settings Load()
+    {
+        var s = TryLoad(SettingsPath) ?? TryLoad(SettingsPath + ".bak");
+        if (s == null && File.Exists(SettingsPath))
+        {
+            // a half-written file must never stop the app from opening
+            try { File.Copy(SettingsPath, SettingsPath + ".broken", true); } catch { }
+        }
+        s = s ?? new Settings();
+        if (s.Schema < 2) { if (s.Trigger == "none") s.Trigger = "ctrl"; s.Schema = 2; }
+        return s;
+    }
+
+    static Settings TryLoad(string path)
     {
         try
         {
-            var p = Path.Combine(Dir, "settings.json");
-            if (File.Exists(p))
-            {
-                var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(p)) ?? new Settings();
-                if (s.Schema < 2) { if (s.Trigger == "none") s.Trigger = "ctrl"; s.Schema = 2; }
-                return s;
-            }
+            if (!File.Exists(path)) return null;
+            var text = File.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            return JsonSerializer.Deserialize<Settings>(text);
         }
-        catch { }
-        return new Settings { Schema = 2 };
+        catch { return null; }
     }
 
+    /// <summary>Temp file, keep the old one as .bak, then swap in - so a crash mid-write cannot lose the settings.</summary>
     public void Save()
     {
         try
         {
             Directory.CreateDirectory(Dir);
-            File.WriteAllText(Path.Combine(Dir, "settings.json"), JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            var p = SettingsPath;
+            var tmp = p + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            if (File.Exists(p)) { try { File.Copy(p, p + ".bak", true); } catch { } }
+            try { File.Replace(tmp, p, null); }
+            catch { File.Copy(tmp, p, true); try { File.Delete(tmp); } catch { } }
         }
         catch { }
     }
