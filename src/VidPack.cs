@@ -182,7 +182,19 @@ public static class VidPack
     {
         var text = Format(json);
         if (string.IsNullOrWhiteSpace(text)) return null;
-        return new Entry { Dict = arabic ? "VidLingo AR-EN" : "VidLingo EN-AR", Head = head, Text = text };
+        var e = new Entry { Dict = arabic ? "VidLingo AR-EN" : "VidLingo EN-AR", Head = head, Text = text };
+        try
+        {
+            using (var doc = JsonDocument.Parse(json))
+                if (doc.RootElement.TryGetProperty("h", out var h) && h.ValueKind == JsonValueKind.Array)
+                    foreach (var part in h.EnumerateArray())
+                    {
+                        var v = part.GetString();
+                        if (!string.IsNullOrEmpty(v)) e.Syllables.Add(v);
+                    }
+        }
+        catch { }
+        return e;
     }
 
     // Exact word (or its lemma) in the offline pack.
