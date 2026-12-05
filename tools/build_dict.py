@@ -118,9 +118,10 @@ def is_stop(a):
     # gloss is not, so the test is on the whole candidate and never on a word inside it.
     return all(t in AR_STOP for t in ar_norm(a).split())
 
-# Arabic varieties, best first. The Egyptian one leads because that is the user's own dialect;
-# the rest follow so a word like موية (Hijazi, Najdi, Sudanese) still reaches the line.
-AR_DIALECTS = ['arz', 'acw', 'ars', 'apd', 'afb', 'ajp', 'apc', 'ary', 'ayl', 'acm', 'arq', 'shu', 'abv', 'acx', 'mey', 'pga', 'xaa']
+# One dialect only: Egyptian Arabic, the variety this user speaks. Chadian, Omani and Hijazi forms
+# are real words but they are noise on a learner's card, and one colloquial word after the فصحى is
+# help while four are clutter.
+AR_DIALECTS = ['arz']
 AR_DIALECT_RANK = {c: i for i, c in enumerate(AR_DIALECTS)}
 
 def add_ar_dialect(block, w, word, lc):
@@ -135,7 +136,7 @@ def add_ar_dialect(block, w, word, lc):
     if any(ar_norm(x) == key for x in block['r']):
         return
     d = block.setdefault('d', [])
-    if any(ar_norm(x) == key for _, x in d) or len(d) >= 2:
+    if any(ar_norm(x) == key for _, x in d) or len(d) >= 1:
         return
     d.append((AR_DIALECT_RANK[lc], a))
 
@@ -291,6 +292,10 @@ for w in allw:
     blocks = []
     order = ['noun', 'verb', 'adj', 'adv']
     for pos in sorted(pb, key=lambda p: (0 if pb[p]['r'] else 1, order.index(p) if p in order else 9))[:5]:
+        # A proper noun is a place or a surname: 'A hamlet in Manaton parish, Devon' is not what a
+        # learner wants under the word water, so the card never opens on it.
+        if pos == 'name':
+            continue
         b = pb[pos]
         if pos in POSMAP:
             syn, ant, defs, exs = wn_info(w, POSMAP[pos])
