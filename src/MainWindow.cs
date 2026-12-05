@@ -441,12 +441,17 @@ class MainWindow : Form
         btnMode.FlatAppearance.BorderSize = 0;
         btnMode.Click += (o, e) => SetCompact(!S.Compact);
         strip.Controls.Add(btnMode);
-        side = new Panel { Dock = DockStyle.Top, Height = 30, BackColor = Bg };
+        var gear = new Button { Text = "\u2699", Dock = DockStyle.Right, Width = 32, FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Side, TabStop = false, Font = new Font("Segoe UI Symbol", 9f) };
+        gear.FlatAppearance.BorderSize = 0;
+        gear.Click += (o, e) => Select(3);
+        tt.SetToolTip(gear, "Settings");
+        strip.Controls.Add(gear);
+        side = new Panel { Dock = DockStyle.Top, Height = 26, BackColor = Bg };
         var names = new[] { "Dictionary", "History", "Dictionaries", "Settings" };
         for (int i = 0; i < 4; i++)
         {
             int k = i;
-            var b = new Button { Text = names[i], Location = new Point(6 + i * 112, 2), Size = new Size(108, 26), FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Bg, Font = new Font("Segoe UI", 9.5f) };
+            var b = new Button { Text = names[i], Location = new Point(6 + i * 104, 1), Size = new Size(100, 24), FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Bg, Font = new Font("Segoe UI", 9f) };
             b.FlatAppearance.BorderSize = 0;
             b.Click += (o, e) => Select(k);
             nav[i] = b;
@@ -455,7 +460,7 @@ class MainWindow : Form
         }
         side.Controls.Add(lblStatus);
         side.Resize += (o, e) => PlaceStatus();
-        tb = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, BackColor = Th.Tool, Padding = new Padding(6, 3, 0, 0), WrapContents = false };
+        tb = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 30, BackColor = Th.Tool, Padding = new Padding(6, 2, 0, 0), WrapContents = false };
         starBtn = Btn("\u2606", 30, (o, e) => { if (cur != null) { save(cur); RefreshStar(); } }, "Save this word to your favourites");
         tb.Controls.Add(Btn("\U0001F50D", 30, (o, e) => Select(0), "Dictionary: search and read definitions"));
         tb.Controls.Add(starBtn);
@@ -515,6 +520,12 @@ class MainWindow : Form
         if (i == 0) box.Focus();
     }
 
+    void SetCount(string t)
+    {
+        lblStatus.Text = t ?? "";
+        PlaceStatus();
+    }
+
     void PlaceStatus()
     {
         try { lblStatus.Location = new Point(Math.Max(0, side.Width - lblStatus.Width - 14), 6); } catch { }
@@ -545,7 +556,7 @@ class MainWindow : Form
 
     Button Btn(string t, int w, EventHandler click, string tip = null)
     {
-        var b = new Btn3D { Text = t, Size = new Size(w, 28), FlatStyle = FlatStyle.Flat, BackColor = Field, ForeColor = Th.UiText, Font = new Font("Segoe UI Emoji", 9f), Margin = new Padding(3, 0, 0, 0) };
+        var b = new Btn3D { Text = t, Size = new Size(w, 26), FlatStyle = FlatStyle.Flat, BackColor = Field, ForeColor = Th.UiText, Font = new Font("Segoe UI Emoji", 9f), Margin = new Padding(3, 0, 0, 0) };
         b.FlatAppearance.BorderSize = 0;
         b.Click += click;
         if (tip != null) tt.SetToolTip(b, tip);
@@ -554,10 +565,10 @@ class MainWindow : Form
 
     void BuildDict()
     {
-        var top = new Panel { Dock = DockStyle.Top, Height = 92, BackColor = Bg };
-        box.Location = new Point(16, 16);
-        box.Size = new Size(500, 34);
-        box.Font = new Font("Segoe UI", 13f);
+        var top = new Panel { Dock = DockStyle.Top, Height = 38, BackColor = Bg };
+        box.Location = new Point(10, 6);
+        box.Size = new Size(500, 26);
+        box.Font = new Font("Segoe UI", 11f);
         box.BackColor = Field;
         box.ForeColor = Th.UiText;
         box.BorderStyle = BorderStyle.FixedSingle;
@@ -565,26 +576,17 @@ class MainWindow : Form
         box.TextChanged += (o, e) => { if (settingText) return; liveT.Stop(); idleT.Stop(); liveT.Start(); idleT.Start(); };
         box.KeyDown += (o, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; DoSearch(false, true); } };
         top.Controls.Add(box);
-        var go = Btn("Search", 90, (o, e) => DoSearch(false, true));
-        go.Location = new Point(524, 16);
+        var go = Btn("Search", 74, (o, e) => DoSearch(false, true));
+        go.Location = new Point(524, 6);
         go.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         top.Controls.Add(go);
-        lblCount.Location = new Point(16, 60);
-        lblCount.AutoSize = true;
-        lblCount.ForeColor = Dim;
-        lblCount.Font = new Font("Segoe UI Semibold", 10.5f);
-        top.Controls.Add(lblCount);
-        var bar = new FlowLayoutPanel { Location = new Point(300, 54), Size = new Size(190, 36), FlowDirection = FlowDirection.RightToLeft, Anchor = AnchorStyles.Top | AnchorStyles.Left, BackColor = Bg };
-        bar.Controls.Add(Btn("\u2605", 40, (o, e) => { if (cur != null) save(cur); }, "Save this word (export later as Anki or CSV)"));
-        bar.Controls.Add(Btn("\U0001F50A", 40, (o, e) => { if (cur != null) speak(cur); }, "Pronounce the word"));
-        bar.Controls.Add(Btn("A+", 44, (o, e) => Zoom(0.15), "Bigger text (Ctrl + mouse wheel)"));
-        bar.Controls.Add(Btn("A\u2212", 44, (o, e) => Zoom(-0.15), "Smaller text (Ctrl + mouse wheel)"));
-        var clr = Btn("\u2715", 34, (o, e) => { SetBox(""); DoSearch(false, false); box.Focus(); }, "Clear the search box");
-        clr.Location = new Point(400, 16);
+        lblCount.Visible = false;
+        var clr = Btn("\u2715", 28, (o, e) => { SetBox(""); DoSearch(false, false); box.Focus(); }, "Clear the search box");
+        clr.Location = new Point(400, 6);
         top.Controls.Add(clr);
         tt.SetToolTip(go, "Search now (Enter). Results also appear while you type");
         tt.SetToolTip(box, "Type a word: results appear as you type. Enter also pronounces it");
-        top.Resize += (o, e) => { go.Left = top.Width - go.Width - 14; clr.Left = go.Left - clr.Width - 4; box.Width = Math.Max(120, clr.Left - 8 - box.Left); bar.Left = top.Width - bar.Width - 10; };
+        top.Resize += (o, e) => { go.Left = top.Width - go.Width - 12; clr.Left = go.Left - clr.Width - 4; box.Width = Math.Max(120, clr.Left - 8 - box.Left); };
         view.Dock = DockStyle.Fill;
         view.Zoom = S.Zoom;
         view.IsSaved = h => IsSaved(h);
@@ -594,12 +596,13 @@ class MainWindow : Form
         pDict.Controls.Add(view);
         pDict.Controls.Add(top);
         tabBar.Dock = DockStyle.Top;
-        tabBar.Height = 38;
+        tabBar.Height = 26;
         tabBar.BackColor = Side;
-        tabBar.Padding = new Padding(8, 4, 0, 0);
+        tabBar.Padding = new Padding(6, 1, 0, 0);
+        tabBar.Visible = false;
         pDict.Controls.Add(tabBar);
         sugBar.Dock = DockStyle.Top;
-        sugBar.Height = 36;
+        sugBar.Height = 28;
         sugBar.BackColor = Bg;
         sugBar.WrapContents = false;
         sugBar.Padding = new Padding(12, 2, 0, 0);
@@ -621,12 +624,12 @@ class MainWindow : Form
             int k = i;
             var t = tabs[i];
             var title = t.Title.Length > 16 ? t.Title.Substring(0, 15) + "\u2026" : t.Title;
-            var pn = new Panel { Size = new Size(150, 30), Margin = new Padding(0, 0, 4, 0), BackColor = k == active ? Color.FromArgb(52, 120, 246) : Field };
-            var bt = new Button { Text = title, Location = new Point(0, 0), Size = new Size(118, 30), FlatStyle = FlatStyle.Flat, ForeColor = k == active ? Color.White : Th.UiText, BackColor = pn.BackColor, TabStop = false, TextAlign = ContentAlignment.MiddleLeft };
+            var pn = new Panel { Size = new Size(140, 24), Margin = new Padding(0, 0, 4, 0), BackColor = k == active ? Color.FromArgb(52, 120, 246) : Field };
+            var bt = new Button { Text = title, Location = new Point(0, 0), Size = new Size(114, 24), FlatStyle = FlatStyle.Flat, ForeColor = k == active ? Color.White : Th.UiText, BackColor = pn.BackColor, TabStop = false, TextAlign = ContentAlignment.MiddleLeft };
             bt.FlatAppearance.BorderSize = 0;
             bt.Click += (o, e) => SwitchTab(k);
             tt.SetToolTip(bt, "Show this tab");
-            var x = new Button { Text = "\u2715", Location = new Point(120, 0), Size = new Size(30, 30), FlatStyle = FlatStyle.Flat, ForeColor = k == active ? Color.White : Th.UiText, BackColor = pn.BackColor, TabStop = false };
+            var x = new Button { Text = "\u2715", Location = new Point(114, 0), Size = new Size(26, 24), FlatStyle = FlatStyle.Flat, ForeColor = k == active ? Color.White : Th.UiText, BackColor = pn.BackColor, TabStop = false };
             x.FlatAppearance.BorderSize = 0;
             x.Click += (o, e) => CloseTab(k);
             tt.SetToolTip(x, "Close this tab (Ctrl+W)");
@@ -634,11 +637,12 @@ class MainWindow : Form
             pn.Controls.Add(x);
             tabBar.Controls.Add(pn);
         }
-        var plus = new Button { Text = "+", Size = new Size(34, 30), FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Field, TabStop = false, Margin = new Padding(0) };
+        var plus = new Button { Text = "+", Size = new Size(30, 24), FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Field, TabStop = false, Margin = new Padding(0) };
         plus.FlatAppearance.BorderSize = 0;
         plus.Click += (o, e) => NewTab();
         tt.SetToolTip(plus, "New tab (Ctrl+T)");
         tabBar.Controls.Add(plus);
+        tabBar.Visible = tabs.Count > 1;
         tabBar.ResumeLayout(true);
     }
 
@@ -654,9 +658,9 @@ class MainWindow : Form
         if (t.R != null)
         {
             int n = view.Render(t.R);
-            lblCount.Text = n + (n == 1 ? " match" : " matches");
+            SetCount(n + (n == 1 ? " match" : " matches"));
         }
-        else { view.Clear(); lblCount.Text = ""; }
+        else { view.Clear(); SetCount(""); }
         RebuildTabs();
         box.Focus();
     }
@@ -679,8 +683,8 @@ class MainWindow : Form
         var t = tabs[active];
         SetBox(t.Query);
         cur = t.R; RefreshStar();
-        if (t.R != null) { int n = view.Render(t.R); lblCount.Text = n + (n == 1 ? " match" : " matches"); }
-        else { view.Clear(); lblCount.Text = ""; }
+        if (t.R != null) { int n = view.Render(t.R); SetCount(n + (n == 1 ? " match" : " matches")); }
+        else { view.Clear(); SetCount(""); }
         RebuildTabs();
     }
 
@@ -793,7 +797,7 @@ class MainWindow : Form
         {
             gen++;
             view.Clear();
-            lblCount.Text = "";
+            SetCount("");
             cur = null;
             tabs[active].R = null;
             UpdateRecent();
@@ -802,7 +806,7 @@ class MainWindow : Form
         int my = ++gen;
         UpdateSug(w);
         view.Zoom = S.Zoom;
-        if (!live && (S.Online || enter)) { lblCount.Text = "..."; view.Render(new Result { Word = w, Loading = true }); }
+        if (!live && (S.Online || enter)) { SetCount("searching..."); view.Render(new Result { Word = w, Loading = true }); }
         Result r;
         try { r = await global::Lookup.Run(w, live ? S.Offline() : S, new[] { w }); }
         catch { r = new Result { Word = w }; }
@@ -814,7 +818,7 @@ class MainWindow : Form
         tabs[active].R = r;
         RebuildTabs();
         int n = view.Render(r);
-        lblCount.Text = n + (n == 1 ? " match" : " matches");
+        SetCount(n + (n == 1 ? " match" : " matches"));
         RefreshStar();
         if (live) return;
         if (n > 0)
