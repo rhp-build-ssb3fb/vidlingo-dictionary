@@ -26,6 +26,8 @@ public static class VidPack
     public static IEnumerable<string> Candidates()
     {
         yield return Path.Combine(DataDir, "dicts", "dict.db");
+        yield return Path.Combine(DataDir, "dict.db");
+        yield return Path.Combine(DataDir, "packs", "dict", "dict.db");
         yield return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "dicts", "dict.db");
         // the shared packs folder both VidLingo apps read
         string shared = null;
@@ -38,6 +40,16 @@ public static class VidPack
         }
         // reuse the pack if VidLingo itself already installed it
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VidLingo", "packs", "dict", "dict.db");
+    }
+
+    /// <summary>True when a dictionary data file is on disk, even if it could not be opened.</summary>
+    public static bool DataOnDisk()
+    {
+        foreach (var p in Candidates())
+        {
+            try { if (File.Exists(p)) return true; } catch { }
+        }
+        return false;
     }
 
     public static void Init()
