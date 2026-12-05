@@ -495,7 +495,22 @@ class ResultView : Panel
         return n;
     }
 
+    // A layout that re-enters Render is a stack overflow with no trace, so count the depth and
+    // turn it into an ordinary exception that names the problem.
+    [ThreadStatic] static int _depth;
+
     public int Render(Result r)
+    {
+        if (++_depth > 10)
+        {
+            _depth = 0;
+            throw new InvalidOperationException("ResultView.Render re-entered itself more than 10 times; layout is looping");
+        }
+        try { return RenderCore(r); }
+        finally { _depth--; }
+    }
+
+    int RenderCore(Result r)
     {
         cur = r;
         lastW = Width;
