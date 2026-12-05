@@ -91,6 +91,11 @@ class ResultView : Panel
 {
     Dictionary<string, string> tr;
     public double Zoom = 1.0;
+    // Word card look, set from the settings: full or compact, font family, text colour and size.
+    public string Mode = "full";
+    public string FontName = "Segoe UI";
+    public Color? MainColor;
+    public double Scale = 1.15;
     public Action<int> OnCtrlWheel;
     public Action<string> OnSpeakWord;
     public Action<string, string> OnSaveWord;
@@ -287,6 +292,27 @@ class ResultView : Panel
         return false;
     }
 
+    /// <summary>
+    /// The headword with its syllable breaks, from the dictionary data when it has them and from
+    /// the rule-based splitter otherwise. A word we cannot split with confidence stays whole.
+    /// </summary>
+    internal static string WithSyllables(Result r)
+    {
+        if (r == null || string.IsNullOrEmpty(r.Word)) return "";
+        List<string> parts = null;
+        foreach (var e in r.Offline)
+            if (e.Syllables != null && e.Syllables.Count > 1) { parts = e.Syllables; break; }
+        if (parts == null)
+        {
+            var w = r.Word;
+            bool plain = w.Length >= 4 && w.All(c => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'));
+            if (plain) parts = Util.Syllabify(w);
+        }
+        if (parts == null || parts.Count < 2) return r.Word;
+        if (string.Equals(string.Join("", parts), r.Word, StringComparison.OrdinalIgnoreCase)) return string.Join("\u00B7", parts);
+        return r.Word;
+    }
+
     static IEnumerable<string> SplitList(string t)
     {
         return (t ?? "").Split(new[] { ',', '،', ';' }).Select(x => x.Trim()).Where(x => x.Length > 0);
@@ -351,10 +377,17 @@ class ResultView : Panel
         return blocks.Where(b => b.Ar.Count + b.Gl.Count + b.Ex.Count > 0).ToList();
     }
 
+    Font CardFont(float size, FontStyle st)
+    {
+        try { return new Font(string.IsNullOrEmpty(FontName) ? "Segoe UI" : FontName, (float)(size * Z * Scale), st); }
+        catch { return new Font("Segoe UI", (float)(size * Z * Scale), st); }
+    }
+
     Label CL(Control parent, string t, float size, Color c, FontStyle st = FontStyle.Regular, int indent = 0, bool wrap = true)
     {
         bool rtl = Util.IsArabic(t);
-        var f = new Font("Segoe UI", (float)(size * Z), st);
+        if (MainColor.HasValue && (c == CardWord || c == CardDef)) c = MainColor.Value;
+        var f = CardFont(size, st);
         int w = Math.Max(40, innerW - indent);
         var sz = wrap ? TextRenderer.MeasureText(t, f, new Size(w, 0), TextFormatFlags.WordBreak | (rtl ? TextFormatFlags.RightToLeft : 0))
                       : TextRenderer.MeasureText(t, f, new Size(w, 0), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | (rtl ? TextFormatFlags.RightToLeft : 0));
@@ -441,6 +474,15 @@ class ResultView : Panel
         return card;
     }
 
+    /// <summary>How many controls the last render produced; the self-test uses it to compare modes.</summary>
+    public int ControlCount()
+    {
+        int n = 0;
+        void Walk(Control c) { foreach (Control x in c.Controls) { n++; Walk(x); } }
+        Walk(this);
+        return n;
+    }
+
     public int Render(Result r)
     {
         cur = r;
@@ -471,7 +513,7 @@ class ResultView : Panel
         innerW = Math.Max(200, W - 34);
 
         var head = new Panel { Width = innerW, Height = (int)(32 * Z), BackColor = CardBg, Margin = new Padding(0, 0, 0, 2) };
-        var wordL = new Label { Text = r.Word, Font = new Font("Segoe UI", (float)(22 * Z), FontStyle.Bold), ForeColor = CardWord, BackColor = CardBg, AutoSize = true, Location = new Point(0, 0) };
+        var wordL = new Label { Text = WithSyllables(r), Font = new Font("Segoe UI", (float)(22 * Z), FontStyle.Bold), ForeColor = CardWord, BackColor = CardBg, AutoSize = true, Location = new Point(0, 0) };
         wordL.MouseWheel += Wheel;
         head.Controls.Add(wordL);
         bool saved = IsSaved != null && IsSaved(r.Word);
@@ -523,7 +565,18 @@ class ResultView : Panel
                 var ar = CL(card, arText, 15f, CardWord, FontStyle.Bold);
                 ar.Margin = new Padding(0, 0, 0, 3);
             }
-            foreach (var g in b.Gl.Distinct(StringComparer.OrdinalIgnoreCase).Take(4)) CL(card, "\u2022 " + g, 10.5f, CardDef);
+            int maxDefs = Mode == "compact" ? 2 : 4;
+            foreach (var g in b.Gl.Distinct(StringComparer.OrdinalIgnoreCase).Take(maxDefs)) CL(card, "\u2022 " + g, 10.5f, CardDef);
+            if (Mode == "compact") continue;
+            foreach (var g in b.Gl.Distinct(StringComparer.OrdinalIgnoreCase).Skip(maxDefs).Take(4)) CL(card, "\u2022 " + g, 10.5f, CardDef);
+        }
+        if (Mode == "compact")
+        {
+            host.Controls.Add(card);
+            flow.ResumeLayout(true);
+            ResumeLayout(true);
+            AutoScrollPosition = new Point(0, 0);
+            return n;
         }
 
         if (r.Translation != null)
@@ -604,6 +657,8 @@ partial class MainWindow : Form
     string qAnswer, qSpeak, favFilter = "all";
     int qTotal, qCorrect;
     readonly ComboBox cbTheme = new ComboBox(), cbVoice = new ComboBox();
+    readonly ComboBox cbCardMode = new ComboBox(), cbCardFont = new ComboBox();
+    readonly NumericUpDown nudCardSize = new NumericUpDown();
     readonly NumericUpDown nudRate = new NumericUpDown();
     readonly TextBox tbAudio = new TextBox(), tbTts = new TextBox();
     static readonly string[][] Themes = { new[] { "dark", "Dark" }, new[] { "light", "Light" }, new[] { "verbace", "Verbace-like (light, blue and khaki)" }, new[] { "custom", "Custom colours" } };
@@ -1029,7 +1084,7 @@ partial class MainWindow : Form
         tt.SetToolTip(box, "Type a word: results appear as you type. Enter also pronounces it");
         top.Resize += (o, e) => { go.Left = top.Width - go.Width - 12; clr.Left = go.Left - clr.Width - 4; box.Width = Math.Max(120, clr.Left - 8 - box.Left); };
         view.Dock = DockStyle.Fill;
-        view.Zoom = S.Zoom;
+        ApplyCardLook();
         view.IsSaved = h => IsSaved(h);
         view.OnSpeakWord = h => speak(new Result { Word = h });
         view.OnSaveWord = (h, m) => { save(new Result { Word = h, Translation = string.IsNullOrEmpty(m) ? null : m }); RefreshStar(); };
@@ -1056,6 +1111,30 @@ partial class MainWindow : Form
         tabBar.SendToBack();
         view.BringToFront();
         RebuildTabs();
+    }
+
+    // The offscreen render uses this to picture the compact card without touching the saved settings.
+    internal void SelfTestCardMode(string mode)
+    {
+        view.Mode = mode;
+        if (cur != null) view.Render(cur);
+    }
+
+    // The word card and the popup share these settings.
+    static Color SafeColor(string hex)
+    {
+        try { return string.IsNullOrWhiteSpace(hex) ? Color.White : ColorTranslator.FromHtml(hex); }
+        catch { return Color.White; }
+    }
+
+    void ApplyCardLook()
+    {
+        ApplyCardLook();
+        view.Mode = S.CardMode ?? "full";
+        view.FontName = S.CardFont ?? "Segoe UI";
+        view.Scale = S.CardSize <= 0 ? 1.15 : S.CardSize;
+        try { view.MainColor = string.IsNullOrWhiteSpace(S.CardColor) ? (Color?)null : ColorTranslator.FromHtml(S.CardColor); }
+        catch { view.MainColor = null; }
     }
 
     void RebuildTabs()
@@ -1085,8 +1164,39 @@ partial class MainWindow : Form
         plus.Click += (o, e) => NewTab();
         tt.SetToolTip(plus, "New tab (Ctrl+T)");
         tabBar.Controls.Add(plus);
+
+        // When tabs run off the strip, the arrow opens a list of every open tab.
+        var all = new Button { Text = "\u25BE", Size = new Size(28, 24), FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Field, TabStop = false, Margin = new Padding(0) };
+        all.FlatAppearance.BorderSize = 0;
+        all.Click += (o, e) =>
+        {
+            var menu = new ContextMenuStrip { ShowImageMargin = false, BackColor = Field, ForeColor = Th.UiText };
+            for (int i = 0; i < tabs.Count; i++)
+            {
+                int k = i;
+                string label = (i == active ? "\u2713  " : "     ") + (string.IsNullOrEmpty(tabs[i].Title) ? "(empty tab)" : tabs[i].Title);
+                var mi = new ToolStripMenuItem(label) { ForeColor = Th.UiText, BackColor = Field };
+                mi.Click += (s2, e2) => SwitchTab(k);
+                menu.Items.Add(mi);
+            }
+            if (tabs.Count > 1)
+            {
+                menu.Items.Add(new ToolStripSeparator());
+                var closeAll = new ToolStripMenuItem("Close all other tabs") { ForeColor = Th.UiText, BackColor = Field };
+                closeAll.Click += (s2, e2) => CloseOthers();
+                menu.Items.Add(closeAll);
+            }
+            menu.Show(all, new Point(0, all.Height));
+        };
+        tt.SetToolTip(all, "All open tabs");
+        tabBar.Controls.Add(all);
         tabBar.Visible = true;
         tabBar.ResumeLayout(true);
+    }
+
+    void CloseOthers()
+    {
+        for (int i = tabs.Count - 1; i >= 0; i--) if (i != active) CloseTab(i);
     }
 
     void SwitchTab(int i)
@@ -1097,7 +1207,7 @@ partial class MainWindow : Form
         var t = tabs[i];
         SetBox(t.Query);
         cur = t.R; RefreshStar();
-        view.Zoom = S.Zoom;
+        ApplyCardLook();
         if (t.R != null)
         {
             int n = view.Render(t.R);
@@ -1273,7 +1383,7 @@ partial class MainWindow : Form
         if (live && w.Length < 2) return;
         int my = ++gen;
         UpdateSug(w);
-        view.Zoom = S.Zoom;
+        ApplyCardLook();
         if (!live && (S.Online || enter)) { SetCount("searching..."); view.Render(new Result { Word = w, Loading = true }); }
         Result r;
         try { r = await global::Lookup.Run(w, live ? S.Offline() : S, new[] { w }); }
@@ -1292,7 +1402,7 @@ partial class MainWindow : Form
         if (n == 0 && !live) FuzzyHint(w);
         if (n > 0)
         {
-            History.Add(w);
+            Lookups.Remember(w);
             NavRemember(w);
             S.LastQuery = w; S.Save();
             if (S.AutoSpeak && (enter || w != lastSpoken)) { lastSpoken = w; speak(r); }
@@ -1937,6 +2047,39 @@ partial class MainWindow : Form
         bRes.Location = new Point(222, 872);
         pSet.Controls.Add(bRes);
         pSet.Controls.Add(new Label { Text = "The backup is one file with your saved words, their states, settings, history and review data. Restoring merges it in and never deletes anything.", Location = new Point(24, 906), Size = new Size(700, 40), ForeColor = Dim });
+
+        // Word card: the entry pane and the hover popup read these four settings.
+        pSet.Controls.Add(new Label { Text = "Word card", Location = new Point(24, 952), AutoSize = true, ForeColor = Dim, Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
+        Lbl("Card mode", 988);
+        cbCardMode.Location = new Point(220, 988); cbCardMode.Width = 260; cbCardMode.DropDownStyle = ComboBoxStyle.DropDownList;
+        cbCardMode.Items.Add("Full: everything the card knows");
+        cbCardMode.Items.Add("Compact: the meaning only");
+        pSet.Controls.Add(cbCardMode);
+        Lbl("Card font", 1034);
+        cbCardFont.Location = new Point(220, 1034); cbCardFont.Width = 260; cbCardFont.DropDownStyle = ComboBoxStyle.DropDownList;
+        foreach (var fam in new[] { "Segoe UI", "Tahoma", "Arial", "Calibri", "Verdana", "Times New Roman", "Georgia", "Arabic Typesetting", "Traditional Arabic", "Simplified Arabic" }) cbCardFont.Items.Add(fam);
+        pSet.Controls.Add(cbCardFont);
+        var bCardCol = Btn("Text colour...", 120, (o, e) =>
+        {
+            using (var d = new ColorDialog { FullOpen = true, Color = SafeColor(S.CardColor) })
+                if (d.ShowDialog(this) == DialogResult.OK) { S.CardColor = ColorTranslator.ToHtml(d.Color); S.Save(); ApplyCardLook(); if (cur != null) view.Render(cur); }
+        }, "Colour of the word and its meanings on the card and in the popup");
+        bCardCol.Location = new Point(490, 1030);
+        pSet.Controls.Add(bCardCol);
+        var bCardColReset = Btn("Default", 90, (o, e) => { S.CardColor = ""; S.Save(); ApplyCardLook(); if (cur != null) view.Render(cur); }, "Go back to the theme colour");
+        bCardColReset.Location = new Point(616, 1030);
+        pSet.Controls.Add(bCardColReset);
+        Lbl("Card text size", 1080);
+        nudCardSize.Location = new Point(220, 1080); nudCardSize.Width = 80; nudCardSize.DecimalPlaces = 2; nudCardSize.Increment = 0.05M;
+        nudCardSize.Minimum = 0.8M; nudCardSize.Maximum = 2.0M;
+        pSet.Controls.Add(nudCardSize);
+        pSet.Controls.Add(new Label { Text = "Full shows the meanings, definitions, examples, synonyms and forms. Compact shows the headword and the meaning only. Every lookup is written to the history and the memorisation list either way.", Location = new Point(24, 1116), Size = new Size(700, 44), ForeColor = Dim });
+        tt.SetToolTip(cbCardMode, "How much the word card and the hover popup show");
+        tt.SetToolTip(cbCardFont, "Font of the word card and the hover popup");
+        tt.SetToolTip(nudCardSize, "Text size on the card and in the popup, 1.00 is the default");
+        cbCardMode.SelectedIndexChanged += (o, e) => Apply();
+        cbCardFont.SelectedIndexChanged += (o, e) => Apply();
+        nudCardSize.ValueChanged += (o, e) => Apply();
         tt.SetToolTip(cbTheme, "Dark, Light, Verbace-like or your own colours");
         tt.SetToolTip(cbVoice, "Which installed Windows voice pronounces words");
         tt.SetToolTip(nudRate, "Windows voice speed, -10 slow to 10 fast");
@@ -2037,6 +2180,10 @@ partial class MainWindow : Form
         cbTrig.SelectedIndex = Math.Max(0, Array.FindIndex(Trigs, t => t[0] == S.Trigger));
         cbLang.SelectedIndex = Math.Max(0, Array.FindIndex(Langs, t => t[0] == S.Target));
         cbPanel.SelectedIndex = Math.Max(0, Array.FindIndex(Panels, t => t[0] == S.PanelMode));
+        cbCardMode.SelectedIndex = (S.CardMode == "compact") ? 1 : 0;
+        int fi = cbCardFont.Items.IndexOf(S.CardFont ?? "Segoe UI");
+        cbCardFont.SelectedIndex = fi >= 0 ? fi : 0;
+        nudCardSize.Value = Math.Max(nudCardSize.Minimum, Math.Min(nudCardSize.Maximum, (decimal)(S.CardSize <= 0 ? 1.15 : S.CardSize)));
         loading = false;
     }
 
@@ -2060,7 +2207,15 @@ partial class MainWindow : Form
         if (cbTrig.SelectedIndex >= 0) S.Trigger = Trigs[cbTrig.SelectedIndex][0];
         if (cbPanel.SelectedIndex >= 0) S.PanelMode = Panels[cbPanel.SelectedIndex][0];
         if (cbLang.SelectedIndex >= 0) S.Target = Langs[cbLang.SelectedIndex][0];
+        bool cardChg = false;
+        string mode = cbCardMode.SelectedIndex == 1 ? "compact" : "full";
+        if (mode != S.CardMode) { S.CardMode = mode; cardChg = true; }
+        string fam2 = cbCardFont.SelectedIndex >= 0 ? cbCardFont.Text : "Segoe UI";
+        if (fam2 != S.CardFont) { S.CardFont = fam2; cardChg = true; }
+        double sz = (double)nudCardSize.Value;
+        if (Math.Abs(sz - S.CardSize) > 0.001) { S.CardSize = sz; cardChg = true; }
         S.Save();
+        if (cardChg) { ApplyCardLook(); if (cur != null) view.Render(cur); }
         if (modeChg) ApplyMode();
         if (themeChg) Th.Apply(S.Theme, S.CustomBg, S.CustomAccent);
         changed();
