@@ -611,17 +611,25 @@ class ResultView : Panel
                 var ar = CL(card, arText, 15f, CardWord, FontStyle.Bold);
                 ar.Margin = new Padding(0, 0, 0, 3);
             }
-            int maxDefs = Mode == "compact" ? 2 : 4;
-            foreach (var g in b.Gl.Distinct(StringComparer.OrdinalIgnoreCase).Take(maxDefs)) CL(card, "\u2022 " + g, 10.5f, CardDef);
+            int maxDefs = Mode == "compact" ? 2 : 3;
+            var glist = b.Gl.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var g in glist.Take(maxDefs)) CL(card, "\u2022 " + g, 10.5f, CardDef);
             if (Mode == "compact") continue;
-            foreach (var g in b.Gl.Distinct(StringComparer.OrdinalIgnoreCase).Skip(maxDefs).Take(4)) CL(card, "\u2022 " + g, 10.5f, CardDef);
-            if (b.More.Count > 0)
+            // Everything past the third definition, and every labelled sense, waits behind one control:
+            // the card answers "what does this word mean", not "list every sense in the file".
+            var extra = glist.Skip(maxDefs).Take(6).ToList();
+            if (b.More.Count + extra.Count > 0)
             {
-                // Ranked below the common senses: a marked sense is one click away, not on the card.
                 var hidden = new List<Control>();
-                var link = CL(card, "more senses (" + b.More.Count + ")", 9f, CardSection, FontStyle.Bold);
+                var link = CL(card, "more senses (" + (b.More.Count + extra.Count) + ")", 9f, CardSection, FontStyle.Bold);
                 link.Cursor = Cursors.Hand;
-                LastMoreCount += b.More.Count;
+                LastMoreCount += b.More.Count + extra.Count;
+                foreach (var g in extra)
+                {
+                    var hl = CL(card, "\u2022 " + g, 10.5f, CardPos);
+                    hl.Visible = false;
+                    hidden.Add(hl);
+                }
                 foreach (var m in b.More)
                 {
                     var hl = CL(card, "\u2022 " + m.Value + "  \u00B7 " + m.Key, 10.5f, CardPos);
