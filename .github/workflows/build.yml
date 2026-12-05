@@ -75,9 +75,14 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dictDir | Out-Null
           Copy-Item dl/dict.db (Join-Path $dictDir 'dict.db')
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          & out/app/VidLingoDictionary.exe --selftest out/selftest-dictionary.txt
+          & out/app/VidLingoDictionary.exe --selftest out/selftest-dictionary.txt *>&1 | Tee-Object -FilePath out/selftest-console.txt
           $code = $LASTEXITCODE
-          if (Test-Path out/selftest-dictionary.txt) { Get-Content out/selftest-dictionary.txt; Get-Content out/selftest-dictionary.txt | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
+          $body = @()
+          if (Test-Path out/selftest-console.txt) { $body += Get-Content out/selftest-console.txt }
+          if (Test-Path out/selftest-dictionary.txt) { $body += Get-Content out/selftest-dictionary.txt }
+          $body += "self-test exit code: $code"
+          $body | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          $body | ForEach-Object { Write-Host $_ }
           Write-Host "self-test exit code: $code"
           if ($code -ne 0) { throw "self-test failed with exit code $code" }
       - uses: actions/upload-artifact@v4
