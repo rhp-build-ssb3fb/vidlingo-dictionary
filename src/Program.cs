@@ -38,6 +38,12 @@ static class Program
     {
         // --selftest <report> runs the headless checks and exits with 0/1, before the single-instance
         // mutex and before any window is created, so CI can run it on a bare machine.
+        if (args != null && args.Length > 0 && args[0] == "--render")
+        {
+            string dir = args.Length > 1 ? args[1] : "render";
+            Environment.ExitCode = Selftest.Render(dir);
+            return;
+        }
         if (args != null && args.Length > 0 && args[0] == "--selftest")
         {
             string rep = args.Length > 1 ? args[1] : "selftest.txt";
