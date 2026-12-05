@@ -506,7 +506,7 @@ partial class MainWindow : Form
     readonly Label[] navText = new Label[4];
     Panel navHost; Label lblTitle; Button btnGear;
     static readonly string[] navNames = { "Dictionary", "History", "Dictionaries", "Settings" };
-    static readonly string[] navGlyphs = { "\uE721", "\uE81C", "\uE8F1", "\uE713" };
+    static readonly string[] navGlyphs = { "\U0001F50D", "\U0001F552", "\U0001F4DA", "\u2699\uFE0F" };
     static readonly string[] navTips = { "Look up words and read definitions (Ctrl+T opens a new tab)", "Words you searched before", "Manage dictionaries and watched folders", "Hover, language and other options" };
     readonly Panel pHist = new Panel();
     readonly ListView lvh = new ListView();
@@ -708,7 +708,7 @@ partial class MainWindow : Form
         btnMode.FlatAppearance.BorderSize = 0;
         btnMode.Click += (o, e) => SetCompact(!S.Compact);
         strip.Controls.Add(btnMode);
-        var gear = new Button { Text = "\u2699", Dock = DockStyle.Right, Width = 32, FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Side, TabStop = false, Font = new Font("Segoe UI Symbol", 9f) };
+        var gear = new Button { Text = "\u2699\uFE0F", Dock = DockStyle.Right, Width = 32, FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Side, TabStop = false, Font = new Font("Segoe UI Emoji", 9f) };
         gear.FlatAppearance.BorderSize = 0;
         gear.Click += (o, e) => Select(3);
         tt.SetToolTip(gear, "Settings");
@@ -723,7 +723,7 @@ partial class MainWindow : Form
         {
             int k = i;
             var box = new Panel { BackColor = Side, Cursor = Cursors.Hand, Size = new Size(80, 24) };
-            var ic = new Label { Text = navGlyphs[i], Font = new Font("Segoe MDL2 Assets", 10f), ForeColor = Th.UiText, BackColor = Side, Size = new Size(20, 20), Location = new Point(3, 2), TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand };
+            var ic = new Label { Text = navGlyphs[i], Font = new Font("Segoe UI Emoji", 10f), ForeColor = Th.UiText, BackColor = Side, Size = new Size(22, 20), Location = new Point(3, 2), TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand };
             var tx = new Label { Text = navNames[i], Font = new Font("Segoe UI", 8.5f), ForeColor = Th.UiText, BackColor = Side, Size = new Size(50, 20), Location = new Point(23, 2), TextAlign = ContentAlignment.MiddleLeft, Cursor = Cursors.Hand };
             box.Controls.Add(ic); box.Controls.Add(tx);
             EventHandler click = (o, e) => Select(k);
@@ -750,7 +750,7 @@ partial class MainWindow : Form
         tb.Controls.Add(Btn("\U0001F3AF", 30, (o, e) => Select(5), "Quiz: test yourself on your favourite words"));
         tb.Controls.Add(Btn("\U0001F552", 30, (o, e) => Select(1), "History of searched words"));
         tb.Controls.Add(Btn("\U0001F4DA", 30, (o, e) => Select(2), "Dictionaries and watched folders"));
-        tb.Controls.Add(Btn("\u2699", 30, (o, e) => Select(3), "Settings"));
+        tb.Controls.Add(Btn("\u2699\uFE0F", 30, (o, e) => Select(3), "Settings"));
         tb.Controls.Add(Btn("A\u2212", 32, (o, e) => Zoom(-0.15), "Smaller text"));
         tb.Controls.Add(Btn("A+", 32, (o, e) => Zoom(0.15), "Bigger text"));
         Controls.Add(tb);
@@ -867,15 +867,9 @@ partial class MainWindow : Form
             for (int i = 0; i < 4; i++)
             {
                 if (navBox[i] == null) continue;
-                bool show = !iconsOnly;
-                navText[i].Visible = show;
-                if (show)
-                {
-                    int tw = TextRenderer.MeasureText(navNames[i], navText[i].Font).Width;
-                    navText[i].Size = new Size(tw + 2, 20);
-                    navBox[i].Size = new Size(23 + tw + 9, 24);
-                }
-                else navBox[i].Size = new Size(28, 24);
+                // Icons only, always: the names live in the tooltips, so the chrome line stays one short row.
+                navText[i].Visible = false;
+                navBox[i].Size = new Size(30, 24);
                 navBox[i].Location = new Point(x, 1);
                 x += navBox[i].Width + 2;
             }
