@@ -47,6 +47,11 @@ public class Settings
     public bool WinMax { get; set; } = false;
     public int LastTab { get; set; } = 0;
     public string LastQuery { get; set; } = "";
+    // Word card (entry pane and hover popup): full shows everything, compact shows the meaning only.
+    public string CardMode { get; set; } = "full";
+    public string CardFont { get; set; } = "Segoe UI";
+    public string CardColor { get; set; } = "";
+    public double CardSize { get; set; } = 1.15;
     public Settings Offline() { var s = (Settings)MemberwiseClone(); s.Online = false; s.TranslateSentences = false; return s; }
 
     public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VidLingoDictionary");
@@ -188,7 +193,15 @@ public static class Th
     }
 }
 
-public class Entry { public string Dict; public string Head; public string Text; public string Example; }
+public class Entry
+{
+    public string Dict;
+    public string Head;
+    public string Text;
+    public string Example;
+    // Syllables as the dictionary data gives them; empty when the data has none.
+    public List<string> Syllables = new List<string>();
+}
 public class Ctx { public string Word; public List<string> Line = new List<string>(); public int Idx; }
 public class DefItem { public string Pos; public string Text; public string Example; }
 
@@ -207,8 +220,78 @@ public class Result
     public List<DefItem> Defs = new List<DefItem>();
 }
 
+/// <summary>
+/// One place that records a lookup: every word looked up goes into the search history and into
+/// the memorisation list, whatever the card mode shows. Both the window and the hover popup call this.
+/// </summary>
+public static class Lookups
+{
+    public static void Remember(string word)
+    {
+        var w = (word ?? "").Trim();
+        if (w.Length == 0) return;
+        try { History.Add(w); } catch { }
+        try { Srs.Ensure(w); } catch { }
+    }
+}
+
 public static class Util
 {
+    /// <summary>
+    /// Splits an English word into syllables when the dictionary carries no hyphenation for it.
+    /// The rules are the usual ones: a single consonant between vowels starts the next syllable,
+    /// two consonants split between them unless they form a legal English onset (se-cret, not sec-ret),
+    /// and a syllable never ends up with no vowel. Only used as a fallback; real data wins.
+    /// </summary>
+    public static List<string> Syllabify(string w)
+    {
+        var parts = new List<string>();
+        if (string.IsNullOrEmpty(w) || w.Length < 4) { parts.Add(w ?? ""); return parts; }
+        var s = w.ToLowerInvariant();
+        foreach (var c in s) if (c < 'a' || c > 'z') { parts.Add(w); return parts; }
+        Func<char, bool> vowel = c => c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u';
+        var vi = new List<int>();
+        for (int i = 0; i < s.Length; i++) if (vowel(s[i]) || (s[i] == 'y' && i > 0 && !vowel(s[i - 1]))) vi.Add(i);
+        if (vi.Count < 2) { parts.Add(w); return parts; }
+        var onsets = new HashSet<string> { "bl", "br", "cl", "cr", "dr", "fl", "fr", "gl", "gr", "pl", "pr", "tr", "tw",
+            "sc", "sh", "sk", "sl", "sm", "sn", "sp", "st", "sw", "th", "ch", "ph", "wh", "wr", "kn", "gn", "ps",
+            "str", "spr", "scr", "spl", "thr", "shr", "squ", "sch" };
+        var cuts = new List<int>();
+        for (int k = 0; k + 1 < vi.Count; k++)
+        {
+            int a = vi[k], b = vi[k + 1];
+            int c = b - a - 1;                       // consonants between the two vowels
+            int cut;
+            if (c <= 0) cut = a + 1;
+            else if (c == 1) cut = b - 1;
+            else
+            {
+                cut = a + 2;
+                var pair = s.Substring(b - 2, 2);
+                if (c == 2 && onsets.Contains(pair)) cut = a + 1;
+                else if (c >= 3)
+                {
+                    var tri = s.Substring(b - 3, 3);
+                    var two = s.Substring(b - 2, 2);
+                    if (onsets.Contains(tri)) cut = b - 3;
+                    else if (onsets.Contains(two)) cut = b - 2;
+                }
+            }
+            if (cut <= 0 || cut >= s.Length) continue;
+            if (!cuts.Contains(cut)) cuts.Add(cut);
+        }
+        cuts.Sort();
+        int last = 0;
+        foreach (var cut in cuts)
+        {
+            if (cut - last < 2) continue;            // no one-letter syllables
+            parts.Add(w.Substring(last, cut - last));
+            last = cut;
+        }
+        parts.Add(w.Substring(last));
+        return parts;
+    }
+
     public static bool IsArabic(string s)
     {
         if (string.IsNullOrEmpty(s)) return false;
