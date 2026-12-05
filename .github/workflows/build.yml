@@ -68,6 +68,24 @@ jobs:
           }
           MakeZip (Resolve-Path out/app).Path "$rel\VidLingoDictionary-v$env:VER-win-x64-portable.zip"
           Get-ChildItem release | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+      - name: Self-test (headless)
+        shell: pwsh
+        run: |
+          $dictDir = Join-Path $env:APPDATA 'VidLingoDictionary\dicts'
+          New-Item -ItemType Directory -Force -Path $dictDir | Out-Null
+          Copy-Item dl/dict.db (Join-Path $dictDir 'dict.db')
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          & out/app/VidLingoDictionary.exe --selftest out/selftest-dictionary.txt
+          $code = $LASTEXITCODE
+          if (Test-Path out/selftest-dictionary.txt) { Get-Content out/selftest-dictionary.txt }
+          Write-Host "self-test exit code: $code"
+          if ($code -ne 0) { throw "self-test failed with exit code $code" }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: selftest-dictionary
+          path: out/selftest-dictionary.txt
+          if-no-files-found: warn
       - name: Installer (Inno Setup)
         shell: pwsh
         continue-on-error: true
@@ -123,12 +141,15 @@ jobs:
           - ``VidLingoDictionary-Setup-v$env:VER.exe``: installer. On first run the app offers the offline dictionary data (about 26 MB).
           - ``VidLingoDictionary-v$env:VER-win-x64-portable.zip``: unzip anywhere and run ``VidLingoDictionary.exe``.
           - ``vidlingo-dictionary-$env:VER.zip``: the offline English-Arabic dictionary pack, for installing by hand (Install from zip... on the Dictionaries tab).
+          - ``selftest-dictionary.txt``: the headless self-test report for this build (one line per check).
 
           Needs Windows 10 (version 1903 or later) or Windows 11 (.NET Framework 4.8, already included). Hold Ctrl and rest the mouse on any word to look it up. See README and THIRD_PARTY_NOTICES.md (GPL-3.0-or-later app; dictionary data CC BY-SA 4.0).
           "@
           $notes = ($notes -split "`n" | ForEach-Object { $_.TrimStart() }) -join "`n"
           Set-Content -Path notes.md -Value $notes -Encoding utf8
           $files = Get-ChildItem release | ForEach-Object { $_.FullName }
+          $proof = @()
+          if (Test-Path out/selftest-dictionary.txt) { $proof += (Resolve-Path out/selftest-dictionary.txt).Path }
           gh release view "v$env:VER" 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
             gh release upload "v$env:VER" $files --clobber
@@ -136,3 +157,4 @@ jobs:
           } else {
             gh release create "v$env:VER" $files --title "VidLingo Dictionary v$env:VER (untested on Windows)" --notes-file notes.md
           }
+          if ($proof.Count -gt 0) { gh release upload "v$env:VER" $proof --clobber }
