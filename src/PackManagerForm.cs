@@ -51,7 +51,7 @@ public class PackManagerForm : Form
 
         var head2 = new Label { Text = "Available packs", Location = new Point(16, 282), AutoSize = true, ForeColor = Th.Head, Font = new Font("Segoe UI", 11f, FontStyle.Bold) };
         catalog.Location = new Point(16, 308);
-        catalog.Size = new Size(788, 170);
+        catalog.Size = new Size(788, 132);
         catalog.View = View.Details;
         catalog.FullRowSelect = true;
         catalog.BackColor = Th.Field;
@@ -66,8 +66,8 @@ public class PackManagerForm : Form
         catalog.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         catalog.SelectedIndexChanged += (o, e) => ShowNote();
 
-        note.Location = new Point(16, 434);
-        note.Size = new Size(788, 46);
+        note.Location = new Point(16, 444);
+        note.Size = new Size(788, 40);
         note.ForeColor = Th.Dim;
         note.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 
