@@ -680,11 +680,12 @@ class MainWindow : Form
         strip.MouseDown += drag;
         title.MouseDown += drag;
         strip.DoubleClick += (o, e) => WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
-        string[] glyphs = { "\u2715", "\u25A1", "\u2013" };
+        // Windows order, right to left: close, maximize/restore, minimize, then the compact toggle and the gear.
+        string[] glyphs = { "\uE8BB", "\uE922", "\uE921" };
         for (int i = 0; i < 3; i++)
         {
             int k = i;
-            var cb = new Button { Text = glyphs[i], Dock = DockStyle.Right, Width = 40, FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Side, TabStop = false };
+            var cb = new Button { Text = glyphs[i], Dock = DockStyle.Right, Width = 40, FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Side, TabStop = false, Font = new Font("Segoe MDL2 Assets", 9f) };
             cb.FlatAppearance.BorderSize = 0;
             cb.Click += (o, e) =>
             {
