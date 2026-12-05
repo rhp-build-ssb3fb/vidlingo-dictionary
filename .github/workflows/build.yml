@@ -1,0 +1,131 @@
+name: build
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read version
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          "VER=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build offline dictionary
+        shell: bash
+        run: |
+          pip install nltk
+          python -c "import nltk; nltk.download('wordnet')"
+          mkdir -p dl/tat
+          curl -L --fail --retry 5 -o dl/kaikki.jsonl https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl
+          for f in ara/ara-eng_links.tsv.bz2 ara/ara_sentences.tsv.bz2 eng/eng_sentences.tsv.bz2; do
+            curl -L --fail --retry 5 -o dl/tat/$(basename $f) https://downloads.tatoeba.org/exports/per_language/$f
+          done
+          python tools/build_dict.py dl/kaikki.jsonl dl/dict.db dl/tat
+          ls -la dl/dict.db
+          rm dl/kaikki.jsonl
+      - name: Build app
+        shell: pwsh
+        run: |
+          dotnet publish src/VidLingoDictionary.csproj -c Release -p:Version=$env:VER -o out/app
+          if (-not (Test-Path out/app/VidLingoDictionary.exe)) { throw "VidLingoDictionary.exe missing" }
+          if (Test-Path out/app/runtimes/win-x64/native/e_sqlite3.dll) { Copy-Item out/app/runtimes/win-x64/native/e_sqlite3.dll out/app/e_sqlite3.dll }
+          Remove-Item -Recurse -Force out/app/runtimes -ErrorAction SilentlyContinue
+          if (-not (Test-Path out/app/e_sqlite3.dll)) { throw "e_sqlite3.dll missing" }
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md out/app\
+          Get-ChildItem out/app -Recurse -File | Measure-Object Length -Sum | ForEach-Object { "app folder: {0:N1} MB" -f ($_.Sum/1MB) }
+      - name: Pack zips
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          New-Item -ItemType Directory -Force -Path packs/dict | Out-Null
+          Copy-Item dl/dict.db packs/dict/dict.db
+          $rel = (Resolve-Path release).Path
+          $7z = Get-Command 7z -ErrorAction SilentlyContinue
+          if (-not $7z -and (Test-Path "C:\Program Files\7-Zip\7z.exe")) { $7z = "C:\Program Files\7-Zip\7z.exe" }
+          function MakeZip($srcDir, $zipPath) {
+            if ($7z) { Push-Location $srcDir; & $7z a -tzip -mx=9 -mfb=258 $zipPath * | Out-Null; Pop-Location }
+            else { Compress-Archive -Path "$srcDir/*" -DestinationPath $zipPath -CompressionLevel Optimal }
+          }
+          MakeZip (Resolve-Path packs/dict).Path "$rel\vidlingo-dictionary-pack.zip"
+          MakeZip (Resolve-Path out/app).Path "$rel\VidLingoDictionary-v$env:VER-win-x64-portable.zip"
+          Get-ChildItem release | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup not available" }
+          $src = (Resolve-Path out/app).Path
+          $iss = @"
+          [Setup]
+          AppName=VidLingo Dictionary
+          AppVersion=$env:VER
+          DefaultDirName={autopf}\VidLingo Dictionary
+          DefaultGroupName=VidLingo Dictionary
+          OutputDir=$((Resolve-Path release).Path)
+          OutputBaseFilename=VidLingoDictionary-Setup-v$env:VER
+          Compression=lzma2/ultra64
+          SolidCompression=yes
+          ArchitecturesInstallIn64BitMode=x64compatible
+          ArchitecturesAllowed=x64compatible
+          PrivilegesRequired=lowest
+          PrivilegesRequiredOverridesAllowed=dialog
+          UninstallDisplayIcon={app}\VidLingoDictionary.exe
+          [Files]
+          Source: "$src\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+          [Icons]
+          Name: "{group}\VidLingo Dictionary"; Filename: "{app}\VidLingoDictionary.exe"
+          Name: "{autodesktop}\VidLingo Dictionary"; Filename: "{app}\VidLingoDictionary.exe"
+          [Run]
+          Filename: "{app}\VidLingoDictionary.exe"; Description: "Launch VidLingo Dictionary"; Flags: nowait postinstall skipifsilent
+          [Code]
+          function InitializeSetup(): Boolean;
+          var R: Cardinal;
+          begin
+            Result := True;
+            if (not RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', R)) or (R < 528040) then
+              Result := MsgBox('VidLingo Dictionary needs .NET Framework 4.8. It is part of Windows 10 (version 1903 and later) and Windows 11, but it was not found on this PC. Install anyway?', mbConfirmation, MB_YESNO) = IDYES;
+          end;
+          "@
+          $iss = ($iss -split "`n" | ForEach-Object { $_.TrimStart() }) -join "`n"
+          Set-Content -Path installer.iss -Value $iss -Encoding utf8
+          & $iscc installer.iss
+          Get-ChildItem release | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+      - name: Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $notes = @"
+          **UNTESTED on Windows.** This build was produced by GitHub Actions and has never been run on a real Windows machine. Please test and report problems.
+
+          - ``VidLingoDictionary-Setup-v$env:VER.exe``: installer. On first run the app offers the offline dictionary data (about 26 MB).
+          - ``VidLingoDictionary-v$env:VER-win-x64-portable.zip``: unzip anywhere and run ``VidLingoDictionary.exe``.
+          - ``vidlingo-dictionary-pack.zip``: the offline English-Arabic data, for installing by hand (More > Dictionaries > Install from zip...).
+
+          Needs Windows 10 (version 1903 or later) or Windows 11 (.NET Framework 4.8, already included). Hold Ctrl and rest the mouse on any word to look it up. See README and THIRD_PARTY_NOTICES.md (GPL-3.0-or-later app; dictionary data CC BY-SA 4.0).
+          "@
+          $notes = ($notes -split "`n" | ForEach-Object { $_.TrimStart() }) -join "`n"
+          Set-Content -Path notes.md -Value $notes -Encoding utf8
+          $files = Get-ChildItem release | ForEach-Object { $_.FullName }
+          gh release view "v$env:VER" 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "v$env:VER" $files --clobber
+            gh release edit "v$env:VER" --title "VidLingo Dictionary v$env:VER (untested on Windows)" --notes-file notes.md
+          } else {
+            gh release create "v$env:VER" $files --title "VidLingo Dictionary v$env:VER (untested on Windows)" --notes-file notes.md
+          }
