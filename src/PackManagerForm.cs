@@ -14,6 +14,7 @@ public class PackManagerForm : Form
     readonly ListView installed = new ListView();
     readonly ListView catalog = new ListView();
     readonly Label status = new Label();
+    readonly Label note = new Label();
     List<PackEntry> entries = new List<PackEntry>();
 
     public PackManagerForm(Action reloadDictionaries)
@@ -60,8 +61,15 @@ public class PackManagerForm : Form
         catalog.Columns.Add("Version", 90);
         catalog.Columns.Add("Size", 90);
         catalog.Columns.Add("Lang", 80);
-        catalog.Columns.Add("Licence", 200);
+        catalog.Columns.Add("Licence", 170);
+        catalog.Columns.Add("Type", 110);
         catalog.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        catalog.SelectedIndexChanged += (o, e) => ShowNote();
+
+        note.Location = new Point(16, 434);
+        note.Size = new Size(788, 46);
+        note.ForeColor = Th.Dim;
+        note.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 
         var inst = new Button { Text = "Install / update", Location = new Point(16, 486), Size = new Size(150, 30) };
         inst.Click += (o, e) => InstallSelected();
@@ -73,7 +81,7 @@ public class PackManagerForm : Form
         status.Size = new Size(390, 24);
         status.ForeColor = Th.Dim;
 
-        Controls.AddRange(new Control[] { head1, installed, add, rem, open, head2, catalog, inst, refresh, status, close });
+        Controls.AddRange(new Control[] { head1, installed, add, rem, open, head2, catalog, note, inst, refresh, status, close });
         AcceptButton = close;
         CancelButton = close;
 
@@ -118,14 +126,31 @@ public class PackManagerForm : Form
                         it.SubItems.Add(e.size > 0 ? (e.size / 1048576.0).ToString("0.0") + " MB" : "");
                         it.SubItems.Add(e.lang);
                         it.SubItems.Add(e.licence);
+                        var kind = !string.IsNullOrWhiteSpace(e.type) ? e.type : (e.kinds != null ? string.Join(", ", e.kinds) : "");
+                        it.SubItems.Add(kind == "upstream-zip" ? "upstream zip" : kind == "hoverdict-pack" ? "pack" : kind);
                         it.Tag = e;
                         catalog.Items.Add(it);
                     }
                     status.Text = entries.Count == 0 ? "The catalog is empty." : entries.Count + " packs available.";
+                    if (entries.Count > 0) { catalog.Items[0].Selected = true; catalog.Select(); }
+                    ShowNote();
                 }));
             }
             catch { }
         });
+    }
+
+    void ShowNote()
+    {
+        var e = catalog.SelectedItems.Count > 0 ? catalog.SelectedItems[0].Tag as PackEntry : null;
+        if (e == null) { note.Text = "Pick a pack to see its licence and what it contains. Packs are shared with HoverDict: a pack installed here also shows up there."; return; }
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(e.licence)) parts.Add("Licence: " + e.licence);
+        if (e.kinds != null && e.kinds.Count > 0) parts.Add("Contains: " + string.Join(", ", e.kinds));
+        if (!string.IsNullOrWhiteSpace(e.licence_note)) parts.Add(e.licence_note);
+        var inst = Packs.Installed().FirstOrDefault(x => string.Equals(x.Id, e.id, StringComparison.OrdinalIgnoreCase));
+        if (inst != null) parts.Add(Packs.IsNewer(inst.Version, e.version) ? "Installed: " + inst.Version + " (an update is available)" : "Installed: " + inst.Version);
+        note.Text = string.Join("  ", parts);
     }
 
     void AddZip()
