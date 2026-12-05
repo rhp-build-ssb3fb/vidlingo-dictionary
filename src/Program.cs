@@ -99,7 +99,7 @@ class Popup : Form
     public string Mode = "full";
     public string FontName = "Segoe UI";
     public Color? MainColor;
-    public double Scale = 1.15;
+    public double TextScale = 1.15;
     readonly Panel head = new Panel();
     readonly TextBox box = new TextBox();
     readonly Label lblCount = new Label();
@@ -219,8 +219,8 @@ class Popup : Form
         bool rtl = Util.IsArabic(t);
         if (MainColor.HasValue && (c == TextC || c == HeadC)) c = MainColor.Value;
         Font f;
-        try { f = new Font(string.IsNullOrEmpty(FontName) ? "Segoe UI" : FontName, (float)(size * Zoom * Scale), st); }
-        catch { f = new Font("Segoe UI", (float)(size * Zoom * Scale), st); }
+        try { f = new Font(string.IsNullOrEmpty(FontName) ? "Segoe UI" : FontName, (float)(size * Zoom * TextScale), st); }
+        catch { f = new Font("Segoe UI", (float)(size * Zoom * TextScale), st); }
         int w = W - indent;
         var sz = TextRenderer.MeasureText(t, f, new Size(w, 0), TextFormatFlags.WordBreak | (rtl ? TextFormatFlags.RightToLeft : 0));
         var l = new Label { Text = t, Font = f, ForeColor = c, AutoSize = false, Width = w, Height = sz.Height + 6, Margin = new Padding(indent, 0, 0, 2), BackColor = Bg };
@@ -459,7 +459,7 @@ class App : ApplicationContext
         pop.Mode = S.CardMode ?? "full";
         pop.FontName = S.CardFont ?? "Segoe UI";
         try { pop.MainColor = string.IsNullOrWhiteSpace(S.CardColor) ? (Color?)null : ColorTranslator.FromHtml(S.CardColor); } catch { pop.MainColor = null; }
-        pop.Scale = S.CardSize <= 0 ? 1.15 : S.CardSize;
+        pop.TextScale = S.CardSize <= 0 ? 1.15 : S.CardSize;
         pop.OnZoom = z => { S.Zoom = z; S.Save(); };
         pop.OnSpeak = () => Speak(pop.Cur);
         pop.OnSave = () => SaveWord(pop.Cur);
