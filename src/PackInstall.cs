@@ -12,41 +12,27 @@ using System.Windows.Forms;
 // Downloads and installs the offline English-Arabic dictionary data (the same pack VidLingo uses).
 public static class PackInstall
 {
-    public const string Asset = "vidlingo-dictionary-pack.zip";
-    public const string Check = "dict.db";
+    public static string Asset
+    {
+        get { return "vidlingo-dictionary-" + App.Ver + ".zip"; }
+    }
 
     public static string Url
     {
         get { return "https://github.com/rhp-build-ssb3fb/vidlingo-dictionary/releases/download/v" + App.Ver + "/" + Asset; }
     }
 
-    public static string TargetDir
-    {
-        get { return Path.Combine(VidPack.DataDir, "dicts"); }
-    }
-
-    public static string Target
-    {
-        get { return Path.Combine(TargetDir, Check); }
-    }
-
     public static bool Installed
     {
-        get { return File.Exists(Target) || VidPack.Available; }
+        get { return VidPack.Available; }
     }
 
+    // Installs any pack zip (manifest.json + data), into the shared packs folder.
     public static void InstallFromZip(string zip, string sourceLabel)
     {
-        Directory.CreateDirectory(TargetDir);
-        using (var z = ZipFile.OpenRead(zip))
-        {
-            ZipArchiveEntry e = null;
-            foreach (var x in z.Entries) if (x.Name.Equals(Check, StringComparison.OrdinalIgnoreCase)) { e = x; break; }
-            if (e == null) throw new Exception("This zip does not contain " + Check + ".");
-            e.ExtractToFile(Target, true);
-        }
+        Packs.InstallZip(zip);
         VidPack.Reopen();
-        if (!VidPack.Available) throw new Exception("Installed, but the dictionary file could not be opened.");
+        if (!VidPack.Available) throw new Exception("The pack is installed, but its dictionary file could not be opened.");
     }
 
     // Downloads the pack, reporting 0..1 progress. Throws on failure.
