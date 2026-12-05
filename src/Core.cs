@@ -266,6 +266,19 @@ public static class Dicts
     }
 
     public static List<string> Roots = new List<string>();
+
+    // Packs installed by either VidLingo app live here, so one install serves both.
+    public static string SharedRoot
+    {
+        get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VidLingoDictionaries", "packs"); }
+    }
+
+    public static IEnumerable<string> AllRoots()
+    {
+        yield return DirPath;
+        foreach (var r in AllRoots()) yield return r;
+        yield return SharedRoot;
+    }
     public static volatile bool Dirty;
     static readonly object lk = new object();
     static readonly List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
@@ -281,7 +294,7 @@ public static class Dicts
     {
         var list = new List<string>();
         try { Directory.CreateDirectory(DirPath); list.AddRange(Directory.GetFiles(DirPath)); } catch { }
-        foreach (var r in Roots.ToList())
+        foreach (var r in AllRoots())
         {
             try
             {
@@ -289,7 +302,8 @@ public static class Dicts
                 foreach (var f in Directory.EnumerateFiles(r, "*", SearchOption.AllDirectories))
                 {
                     var e = Path.GetExtension(f).ToLowerInvariant();
-                    if (e == ".dict" || e == ".dz" || e == ".dct" || e == ".dic" || e == ".bgl" || e == ".mdx" || e == ".lsd" || e == ".ld2" || e == ".ldx" || e == ".dsl" || e == ".ifo" || e == ".xdxf" || e == ".tsv" || e == ".csv" || e == ".sqlite" || e == ".sqlite3" || e == ".dictdb" || e == ".json" || f.EndsWith(".dsl.dz", StringComparison.OrdinalIgnoreCase)) list.Add(f);
+                    if (e == ".dict" || e == ".dz" || e == ".dct" || e == ".dic" || e == ".bgl" || e == ".mdx" || e == ".lsd" || e == ".ld2" || e == ".ldx" || e == ".dsl" || e == ".ifo" || e == ".xdxf" || e == ".tsv" || e == ".csv" || e == ".sqlite" || e == ".sqlite3" || e == ".dictdb" || e == ".json"
+                        || f.EndsWith(".dsl.dz", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".tsv.gz", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".txt.gz", StringComparison.OrdinalIgnoreCase)) list.Add(f);
                 }
             }
             catch { }
@@ -299,8 +313,8 @@ public static class Dicts
 
     static void Watch()
     {
-        var roots = new List<string> { DirPath };
-        roots.AddRange(Roots);
+        var roots = new List<string>();
+        roots.AddRange(AllRoots());
         var key = string.Join("|", roots);
         if (key == watchKey) return;
         watchKey = key;
@@ -410,9 +424,10 @@ public static class Dicts
                     else if (ext == ".sqlite" || ext == ".sqlite3" || ext == ".db" || ext == ".dictdb") LoadSqlite(m, f, name);
                     else if (ext == ".xdxf" || ext == ".xml") LoadXdxf(m, f, name);
                     else if (ext == ".dict" || ext == ".dz" || ext == ".dct" || ext == ".dic" || ext == ".bgl" || ext == ".mdx" || ext == ".lsd" || ext == ".ld2" || ext == ".ldx") LoadOther(m, f, name);
-                    else if (ext == ".tsv" || ext == ".txt" || ext == ".csv")
+                    else if (ext == ".tsv" || ext == ".txt" || ext == ".csv" || f.EndsWith(".tsv.gz", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".txt.gz", StringComparison.OrdinalIgnoreCase))
                     {
-                        foreach (var line in File.ReadLines(f))
+                        var lines = (ext == ".gz") ? System.Text.Encoding.UTF8.GetString(ReadAll(f)).Split('\n') : File.ReadLines(f);
+                        foreach (var line in lines)
                         {
                             if (line.Length == 0 || line[0] == '#') continue;
                             int i = line.IndexOf('\t');
