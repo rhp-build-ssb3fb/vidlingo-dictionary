@@ -345,6 +345,45 @@ class ResultView : Panel
         return l;
     }
 
+    /// <summary>
+    /// Splits a line into runs of Arabic and non-Arabic text so each run can be drawn in its own
+    /// direction. One paragraph holding both directions is what turns an entry into a bidi mess.
+    /// </summary>
+    static List<string> ScriptRuns(string text)
+    {
+        var runs = new List<string>();
+        if (string.IsNullOrEmpty(text)) return runs;
+        var sb = new System.Text.StringBuilder();
+        bool? ar = null;
+        foreach (var ch in text)
+        {
+            bool isAr = (ch >= 0x0600 && ch <= 0x06FF) || (ch >= 0x0750 && ch <= 0x077F) || (ch >= 0xFB50 && ch <= 0xFEFF);
+            bool neutral = char.IsWhiteSpace(ch) || char.IsPunctuation(ch) || char.IsSymbol(ch);
+            if (ar == null || neutral || isAr == ar.Value)
+            {
+                if (!neutral) ar = isAr;
+                sb.Append(ch);
+            }
+            else
+            {
+                runs.Add(sb.ToString().Trim());
+                sb.Clear();
+                sb.Append(ch);
+                ar = isAr;
+            }
+        }
+        if (sb.Length > 0) runs.Add(sb.ToString().Trim());
+        return runs.Where(x => x.Length > 0).ToList();
+    }
+
+    /// <summary>Adds a line that may mix Arabic and English as one label per direction.</summary>
+    void AddBidi(Control card, string text, float size, Color c, FontStyle st = FontStyle.Regular)
+    {
+        var runs = ScriptRuns(text ?? "");
+        if (runs.Count <= 1) { CL(card, text, size, c, st); return; }
+        foreach (var run in runs) CL(card, run, size, c, st);
+    }
+
     Button IconBtn(Control parent, string glyph, Color c, int x, int y, Action click, string tip)
     {
         var b = new Button { Text = glyph, Location = new Point(x, y), Size = new Size(28, 26), FlatStyle = FlatStyle.Flat, ForeColor = c, BackColor = CardBg, Font = new Font("Segoe UI Symbol, Segoe UI Emoji", (float)(12 * Z)), TabStop = false };
@@ -425,7 +464,7 @@ class ResultView : Panel
         }, saved ? "Remove from favourites" : "Save this word");
         card.Controls.Add(head);
 
-        var pron = new FlowLayoutPanel { Width = innerW, Height = (int)(32 * Z), FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = CardBg, Margin = new Padding(0, 2, 0, 4) };
+        var pron = new FlowLayoutPanel { Width = innerW, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, BackColor = CardBg, Margin = new Padding(0, 2, 0, 4) };
         var spk = new Button { Text = "\U0001F50A", Size = new Size(26, 26), FlatStyle = FlatStyle.Flat, ForeColor = CardIcon, BackColor = CardBg, Font = new Font("Segoe UI Emoji", (float)(10 * Z)), TabStop = false, Margin = new Padding(0, 2, 6, 0) };
         spk.FlatAppearance.BorderSize = 0;
         spk.Click += (o, e) => { if (OnSpeakWord != null) OnSpeakWord(r.Word); };
@@ -454,10 +493,11 @@ class ResultView : Panel
             }
             if (b.Ar.Count > 0)
             {
-                var ar = CL(card, string.Join("\u060C ", b.Ar.Take(8)), 15f, CardWord, FontStyle.Bold);
+                var arText = string.Join("\u060C ", b.Ar.Distinct().Take(8));
+                var ar = CL(card, arText, 15f, CardWord, FontStyle.Bold);
                 ar.Margin = new Padding(0, 0, 0, 3);
             }
-            foreach (var g in b.Gl.Take(4)) CL(card, "\u2022 " + g, 10.5f, CardDef);
+            foreach (var g in b.Gl.Distinct(StringComparer.OrdinalIgnoreCase).Take(4)) CL(card, "\u2022 " + g, 10.5f, CardDef);
         }
 
         if (r.Translation != null)
@@ -474,8 +514,8 @@ class ResultView : Panel
             foreach (var ex in exs)
             {
                 var parts = ex.Split('\n');
-                CL(card, parts[0], 10.5f, CardDef);
-                if (parts.Length > 1) CL(card, parts[1], 10.5f, Color.FromArgb(0xC9, 0xB9, 0x6A));
+                AddBidi(card, parts[0], 10.5f, CardDef);
+                if (parts.Length > 1) AddBidi(card, parts[1], 10.5f, Color.FromArgb(0xC9, 0xB9, 0x6A));
             }
         }
 
@@ -956,10 +996,11 @@ partial class MainWindow : Form
         tabBar.Visible = false;
         pDict.Controls.Add(tabBar);
         sugBar.Dock = DockStyle.Top;
-        sugBar.Height = 28;
+        sugBar.AutoSize = true;
+        sugBar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         sugBar.BackColor = Bg;
-        sugBar.WrapContents = false;
-        sugBar.Padding = new Padding(12, 2, 0, 0);
+        sugBar.WrapContents = true;
+        sugBar.Padding = new Padding(12, 2, 12, 2);
         sugBar.Visible = false;
         pDict.Controls.Add(sugBar);
         sugBar.SendToBack();
