@@ -558,6 +558,7 @@ class MainWindow : Form
     public MainWindow(Settings s, Action changed, Action reload, Action<Result> speak, Action<Result> save, Action<double> zoomChanged)
     {
         S = s; this.changed = changed; this.reload = reload; this.speak = speak; this.save = save; this.zoomChanged = zoomChanged;
+        SyncShared();
         Text = "VidLingo Dictionary v" + App.Ver;
         SetStyle(ControlStyles.ResizeRedraw, true);
         FormBorderStyle = FormBorderStyle.None;
@@ -1173,6 +1174,31 @@ class MainWindow : Form
         if (installedPack) { try { VidPack.Reopen(); reload(); } catch { } }
     }
 
+    static bool _sharedReady;
+
+    // Publishes the words this app already saved into the shared store the other apps read.
+    void SyncShared()
+    {
+        if (_sharedReady) return;
+        _sharedReady = true;
+        try
+        {
+            bool exists = File.Exists(SharedVocab.FilePath);
+            if (!exists)
+            {
+                foreach (var p in LoadSaved())
+                {
+                    string w = p.Length > 0 ? p[0].Trim() : "";
+                    if (w.Length == 0) continue;
+                    string ar = p.Length > 1 ? p[1] : "";
+                    SharedVocab.Update(w, "en", x => { x.Saved = true; if (x.Ar.Length == 0) x.Ar = ar; });
+                }
+                SharedVocab.ImportHoverDict();
+            }
+        }
+        catch { }
+    }
+
     List<string[]> LoadSaved()
     {
         var l = new List<string[]>();
@@ -1218,6 +1244,7 @@ class MainWindow : Form
                     lines.RemoveAt(idx);
                     File.WriteAllLines(sf, lines, new System.Text.UTF8Encoding(true));
                     try { Srs.Forget(word); } catch { }
+                    try { SharedVocab.Update(word, "en", x => { x.Saved = false; }); } catch { }
                     RefreshSaved();
                     SetCount("removed: " + word);
                     return false;
@@ -1226,6 +1253,7 @@ class MainWindow : Form
         }
         catch { }
         save(new Result { Word = word });
+        try { SharedVocab.Update(word, "en", x => { x.Saved = true; }); } catch { }
         RefreshSaved();
         SetCount("saved: " + word);
         return true;
