@@ -256,12 +256,16 @@ class Popup : Form
         foreach (var r in rs) flow.Controls.Add(Mk(r, size, c, st, indent));
     }
 
+    readonly HashSet<string> seenLines = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
     void AddLines(string text)
     {
         foreach (var raw in text.Split('\n'))
         {
             var ln = raw.Trim();
             if (ln.Length == 0) continue;
+            if (ln.IndexOf(' ') < 0 && System.Text.RegularExpressions.Regex.IsMatch(ln, "^[A-Za-z][A-Za-z'\\-]*$")) continue;   // a bare spelling of the head
+            if (!seenLines.Add(ln)) continue;
             if (ln[0] == '[' && ln.IndexOf(']') > 0)
             {
                 int c = ln.IndexOf(']');
@@ -283,23 +287,30 @@ class Popup : Form
         if (!box.Focused) box.Text = r.Word;
         bSave.Text = "\u2605";
         bool exactHead = r.Offline.Any(x => string.Equals((x.Head ?? "").Trim(), r.Word, StringComparison.OrdinalIgnoreCase));
-        int n = (exactHead ? r.Offline.Count(x => string.Equals((x.Head ?? "").Trim(), r.Word, StringComparison.OrdinalIgnoreCase)) : r.Offline.Count)
-                + (r.Translation != null ? 1 : 0) + r.Defs.Count;
+        int n = (exactHead ? r.Offline.Where(x => string.Equals((x.Head ?? "").Trim(), r.Word, StringComparison.OrdinalIgnoreCase)) : r.Offline)
+                .Select(x => (x.Head ?? "").Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()
+                + (r.Defs.Count > 0 && exactHead ? 0 : 0) + (r.Translation != null ? 1 : 0);
         lblCount.Text = r.Loading ? "..." : n + (n == 1 ? " match" : " matches");
+        seenLines.Clear();
         scroll.SuspendLayout();
         flow.SuspendLayout();
         foreach (Control c in flow.Controls.Cast<Control>().ToList()) { flow.Controls.Remove(c); c.Dispose(); }
         if (!string.IsNullOrEmpty(r.Phonetic)) flow.Controls.Add(Mk(r.Phonetic + (r.Lemma != null ? "   (" + r.Lemma + ")" : ""), 10.5f, Dim));
-        // When the exact headword is there, show it and leave the look-alike spellings out:
-        // a list of twenty near-misses is not a lookup result.
+        // One head, one block: the dictionary splits a word over many rows, and printing a row
+        // at a time turns a lookup into twenty copies of the same headword.
         var off = r.Offline;
         bool exact = off.Any(x => string.Equals((x.Head ?? "").Trim(), r.Word, StringComparison.OrdinalIgnoreCase));
-        foreach (var e in exact ? off.Where(x => string.Equals((x.Head ?? "").Trim(), r.Word, StringComparison.OrdinalIgnoreCase)) : off)
+        var groups = (exact ? off.Where(x => string.Equals((x.Head ?? "").Trim(), r.Word, StringComparison.OrdinalIgnoreCase)) : off)
+            .GroupBy(x => (x.Head ?? "").Trim(), StringComparer.OrdinalIgnoreCase);
+        foreach (var g in groups)
         {
-            flow.Controls.Add(Mk("\u2022 " + e.Head, 13f, HeadC, FontStyle.Bold));
-            AddLines(e.Text);
-            if (!string.IsNullOrEmpty(e.Example)) flow.Controls.Add(Mk(e.Example, 10.5f, Dim, FontStyle.Italic, 14));
-            flow.Controls.Add(Mk("[" + e.Dict + "]", 8.5f, Dim, FontStyle.Regular, 14));
+            flow.Controls.Add(Mk("\u2022 " + g.Key, 13f, HeadC, FontStyle.Bold));
+            foreach (var e in g)
+            {
+                AddLines(e.Text);
+                if (!string.IsNullOrEmpty(e.Example)) flow.Controls.Add(Mk(e.Example, 10.5f, Dim, FontStyle.Italic, 14));
+            }
+            flow.Controls.Add(Mk("[" + g.First().Dict + "]", 8.5f, Dim, FontStyle.Regular, 14));
             flow.Controls.Add(Sep(W));
         }
         if (r.Translation != null)
