@@ -104,7 +104,7 @@ class ResultView : Panel
     public string Mode = "full";
     public string FontName = "Segoe UI";
     public Color? MainColor;
-    public double Scale = 1.15;
+    public double TextScale = 1.15;
     public Action<int> OnCtrlWheel;
     public Action<string> OnSpeakWord;
     public Action<string, string> OnSaveWord;
@@ -387,8 +387,8 @@ class ResultView : Panel
 
     Font CardFont(float size, FontStyle st)
     {
-        try { return new Font(string.IsNullOrEmpty(FontName) ? "Segoe UI" : FontName, (float)(size * Z * Scale), st); }
-        catch { return new Font("Segoe UI", (float)(size * Z * Scale), st); }
+        try { return new Font(string.IsNullOrEmpty(FontName) ? "Segoe UI" : FontName, (float)(size * Z * TextScale), st); }
+        catch { return new Font("Segoe UI", (float)(size * Z * TextScale), st); }
     }
 
     Label CL(Control parent, string t, float size, Color c, FontStyle st = FontStyle.Regular, int indent = 0, bool wrap = true)
@@ -397,7 +397,13 @@ class ResultView : Panel
         if (MainColor.HasValue && (c == CardWord || c == CardDef)) c = MainColor.Value;
         var f = CardFont(size, st);
         int w = Math.Max(40, innerW - indent);
-        var l = new Label { Text = t, Font = f, ForeColor = c, BackColor = CardBg, AutoSize = true, MaximumSize = new Size(w, 0), Margin = new Padding(indent, 0, 0, 1) };
+        // Measure once as a single line: a label that fits does not reserve a second line, which
+        // is what left the tall empty gaps. Only wrap when the text really is wider than the card.
+        var one = TextRenderer.MeasureText(t, f, new Size(10000, 10000), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        var sz = wrap && one.Width > w
+            ? TextRenderer.MeasureText(t, f, new Size(w, 0), TextFormatFlags.WordBreak | (rtl ? TextFormatFlags.RightToLeft : 0))
+            : one;
+        var l = new Label { Text = t, Font = f, ForeColor = c, BackColor = CardBg, AutoSize = false, Width = w, Height = sz.Height + 2, Margin = new Padding(indent, 0, 0, 1) };
         if (rtl) l.RightToLeft = RightToLeft.Yes;
         l.MouseWheel += Wheel;
         if (parent != null) parent.Controls.Add(l);
@@ -1138,7 +1144,7 @@ partial class MainWindow : Form
         ApplyCardLook();
         view.Mode = S.CardMode ?? "full";
         view.FontName = S.CardFont ?? "Segoe UI";
-        view.Scale = S.CardSize <= 0 ? 1.15 : S.CardSize;
+        view.TextScale = S.CardSize <= 0 ? 1.15 : S.CardSize;
         try { view.MainColor = string.IsNullOrWhiteSpace(S.CardColor) ? (Color?)null : ColorTranslator.FromHtml(S.CardColor); }
         catch { view.MainColor = null; }
     }
