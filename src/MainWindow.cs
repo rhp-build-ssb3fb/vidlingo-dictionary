@@ -384,9 +384,10 @@ class ResultView : Panel
         foreach (var run in runs) CL(card, run, size, c, st);
     }
 
-    Button IconBtn(Control parent, string glyph, Color c, int x, int y, Action click, string tip)
+    Button IconBtn(Control parent, string glyph, Color c, int x, int y, Action click, string tip, string icon = null)
     {
         var b = new Button { Text = glyph, Location = new Point(x, y), Size = new Size(28, 26), FlatStyle = FlatStyle.Flat, ForeColor = c, BackColor = CardBg, Font = new Font("Segoe UI Symbol, Segoe UI Emoji", (float)(12 * Z)), TabStop = false };
+        if (icon != null) Icons.Apply(b, icon, 16);
         b.FlatAppearance.BorderSize = 0;
         b.Click += (o, e) => { try { click(); } catch { } };
         b.MouseWheel += Wheel;
@@ -460,13 +461,14 @@ class ResultView : Panel
             bool nowSaved;
             if (OnToggleSave != null) nowSaved = OnToggleSave(r.Word);
             else { if (OnSaveWord != null) OnSaveWord(r.Word, FirstMeaning(r.Offline.Count > 0 ? r.Offline[0].Text : null)); nowSaved = true; }
-            if (st != null) { st.Text = nowSaved ? "\u2605" : "\u2606"; st.ForeColor = nowSaved ? CardStar : CardIcon; }
-        }, saved ? "Remove from favourites" : "Save this word");
+            if (st != null) { st.Text = nowSaved ? "\u2605" : "\u2606"; st.ForeColor = nowSaved ? CardStar : CardIcon; Icons.Apply(st, nowSaved ? "star-on" : "star-off", 16); }
+        }, saved ? "Remove from favourites" : "Save this word", saved ? "star-on" : "star-off");
         card.Controls.Add(head);
 
         var pron = new FlowLayoutPanel { Width = innerW, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, BackColor = CardBg, Margin = new Padding(0, 2, 0, 4) };
         var spk = new Button { Text = "\U0001F50A", Size = new Size(26, 26), FlatStyle = FlatStyle.Flat, ForeColor = CardIcon, BackColor = CardBg, Font = new Font("Segoe UI Emoji", (float)(10 * Z)), TabStop = false, Margin = new Padding(0, 2, 6, 0) };
         spk.FlatAppearance.BorderSize = 0;
+        Icons.Apply(spk, "speaker", 16);
         spk.Click += (o, e) => { if (OnSpeakWord != null) OnSpeakWord(r.Word); };
         rtt.SetToolTip(spk, "Pronounce this word");
         spk.MouseWheel += Wheel;
@@ -547,6 +549,7 @@ partial class MainWindow : Form
     Panel navHost; Label lblTitle; Button btnGear;
     static readonly string[] navNames = { "Dictionary", "History", "Dictionaries", "Settings" };
     static readonly string[] navGlyphs = { "\U0001F50D", "\U0001F552", "\U0001F4DA", "\u2699\uFE0F" };
+    static readonly string[] navIcons = { "search", "history", "books", "settings" };
     static readonly string[] navTips = { "Look up words and read definitions (Ctrl+T opens a new tab)", "Words you searched before", "Manage dictionaries and watched folders", "Hover, language and other options" };
     readonly Panel pHist = new Panel();
     readonly ListView lvh = new ListView();
@@ -750,6 +753,7 @@ partial class MainWindow : Form
         strip.Controls.Add(btnMode);
         var gear = new Button { Text = "\u2699\uFE0F", Dock = DockStyle.Right, Width = 32, FlatStyle = FlatStyle.Flat, ForeColor = Th.UiText, BackColor = Side, TabStop = false, Font = new Font("Segoe UI Emoji", 9f) };
         gear.FlatAppearance.BorderSize = 0;
+        Icons.Apply(gear, "settings", 16);
         gear.Click += (o, e) => Select(3);
         tt.SetToolTip(gear, "Settings");
         strip.Controls.Add(gear);
@@ -764,6 +768,7 @@ partial class MainWindow : Form
             int k = i;
             var box = new Panel { BackColor = Side, Cursor = Cursors.Hand, Size = new Size(80, 24) };
             var ic = new Label { Text = navGlyphs[i], Font = new Font("Segoe UI Emoji", 10f), ForeColor = Th.UiText, BackColor = Side, Size = new Size(22, 20), Location = new Point(3, 2), TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand };
+            Icons.Apply(ic, navIcons[i], 16);
             var tx = new Label { Text = navNames[i], Font = new Font("Segoe UI", 8.5f), ForeColor = Th.UiText, BackColor = Side, Size = new Size(50, 20), Location = new Point(23, 2), TextAlign = ContentAlignment.MiddleLeft, Cursor = Cursors.Hand };
             box.Controls.Add(ic); box.Controls.Add(tx);
             EventHandler click = (o, e) => Select(k);
@@ -783,14 +788,15 @@ partial class MainWindow : Form
         LayoutNav();
         tb = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 30, BackColor = Th.Tool, Padding = new Padding(6, 2, 0, 0), WrapContents = false };
         starBtn = Btn("\u2606", 30, (o, e) => { if (cur != null) { save(cur); RefreshStar(); } }, "Save this word to your favourites");
-        tb.Controls.Add(Btn("\U0001F50D", 30, (o, e) => Select(0), "Dictionary: search and read definitions"));
+        Icons.Apply(starBtn, "star-off", 16);
+        tb.Controls.Add(BtnIcon("search", "\U0001F50D", 30, (o, e) => Select(0), "Dictionary: search and read definitions"));
         tb.Controls.Add(starBtn);
-        tb.Controls.Add(Btn("\U0001F50A", 30, (o, e) => { if (cur != null) speak(cur); }, "Pronounce the word"));
-        tb.Controls.Add(Btn("\U0001F4D1", 30, (o, e) => Select(4), "Favourites: your saved words"));
-        tb.Controls.Add(Btn("\U0001F3AF", 30, (o, e) => Select(5), "Quiz: test yourself on your favourite words"));
-        tb.Controls.Add(Btn("\U0001F552", 30, (o, e) => Select(1), "History of searched words"));
-        tb.Controls.Add(Btn("\U0001F4DA", 30, (o, e) => Select(2), "Dictionaries and watched folders"));
-        tb.Controls.Add(Btn("\u2699\uFE0F", 30, (o, e) => Select(3), "Settings"));
+        tb.Controls.Add(BtnIcon("speaker", "\U0001F50A", 30, (o, e) => { if (cur != null) speak(cur); }, "Pronounce the word"));
+        tb.Controls.Add(BtnIcon("bookmark", "\U0001F4D1", 30, (o, e) => Select(4), "Favourites: your saved words"));
+        tb.Controls.Add(BtnIcon("target", "\U0001F3AF", 30, (o, e) => Select(5), "Quiz: test yourself on your favourite words"));
+        tb.Controls.Add(BtnIcon("history", "\U0001F552", 30, (o, e) => Select(1), "History of searched words"));
+        tb.Controls.Add(BtnIcon("books", "\U0001F4DA", 30, (o, e) => Select(2), "Dictionaries and watched folders"));
+        tb.Controls.Add(BtnIcon("settings", "\u2699\uFE0F", 30, (o, e) => Select(3), "Settings"));
         tb.Controls.Add(Btn("A\u2212", 32, (o, e) => Zoom(-0.15), "Smaller text"));
         tb.Controls.Add(Btn("A+", 32, (o, e) => Zoom(0.15), "Bigger text"));
         Controls.Add(tb);
@@ -814,12 +820,22 @@ partial class MainWindow : Form
                 using (var br = new LinearGradientBrush(r, Color.FromArgb(52, 150, 246), Color.FromArgb(196, 80, 220), 0f))
                     g.DrawString("VidLingoDictionary", f, br, r.Location);
             }
-            using (var gf = new Font("Segoe UI Symbol", 22f))
-            using (var gb = new SolidBrush(Th.Accent))
-                g.DrawString("\u2699", gf, gb, 14, 8);
+            var gicon = Icons.Get("settings", 24);
+            if (gicon != null) g.DrawImage(gicon, 12, 10, 24, 24);
+            else
+            {
+                using (var gf = new Font("Segoe UI Symbol", 22f))
+                using (var gb = new SolidBrush(Th.Accent))
+                    g.DrawString("\u2699", gf, gb, 14, 8);
+            }
             int bx = hdr.Width - 40;
-            using (var bb = new SolidBrush(Color.FromArgb(214, 60, 60)))
-                g.FillPolygon(bb, new[] { new Point(bx, 12), new Point(bx + 20, 12), new Point(bx + 20, 42), new Point(bx + 10, 33), new Point(bx, 42) });
+            var bicon = Icons.Get("bookmark", 24);
+            if (bicon != null) g.DrawImage(bicon, bx, 10, 24, 24);
+            else
+            {
+                using (var bb = new SolidBrush(Color.FromArgb(214, 60, 60)))
+                    g.FillPolygon(bb, new[] { new Point(bx, 12), new Point(bx + 20, 12), new Point(bx + 20, 42), new Point(bx + 10, 33), new Point(bx, 42) });
+            }
             using (var p = new Pen(Th.Side, 1))
                 g.DrawLine(p, 0, hdr.Height - 1, hdr.Width, hdr.Height - 1);
         };
@@ -945,6 +961,14 @@ partial class MainWindow : Form
         if (tabs[active].R != null) NewTab();
         SetBox(text);
         DoSearch(false, true);
+    }
+
+    // A toolbar button whose face is a PNG icon, with the old glyph as the fallback.
+    Button BtnIcon(string icon, string glyph, int w, EventHandler click, string tip = null)
+    {
+        var b = Btn(glyph, w, click, tip);
+        Icons.Apply(b, icon, 16);
+        return b;
     }
 
     Button Btn(string t, int w, EventHandler click, string tip = null)
@@ -1407,6 +1431,7 @@ partial class MainWindow : Form
         if (starBtn == null) return;
         bool s = cur != null && IsSaved(cur.Word);
         starBtn.Text = s ? "\u2605" : "\u2606";
+        Icons.Apply(starBtn, s ? "star-on" : "star-off", 16);
         starBtn.ForeColor = s ? Color.FromArgb(255, 200, 87) : Color.White;
     }
 
