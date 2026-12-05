@@ -275,9 +275,37 @@ public static class Dicts
 
     public static IEnumerable<string> AllRoots()
     {
-        yield return DirPath;
-        foreach (var r in AllRoots()) yield return r;
-        yield return SharedRoot;
+        var list = new List<string>();
+        list.Add(DirPath);
+        try { foreach (var r in Roots.ToList()) if (!string.IsNullOrWhiteSpace(r) && !list.Contains(r)) list.Add(r); } catch { }
+        if (!list.Contains(SharedRoot)) list.Add(SharedRoot);
+        foreach (var r in list) yield return r;
+    }
+
+    // The name shown for a file that belongs to an installed pack: the pack's own name and version.
+    static string PackLabel(string f)
+    {
+        try
+        {
+            var root = Path.GetFullPath(SharedRoot);
+            var full = Path.GetFullPath(f);
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
+            var rel = full.Substring(root.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var id = rel.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(id)) return null;
+            var mf = Path.Combine(root, id, "manifest.json");
+            if (File.Exists(mf))
+            {
+                using (var d = JsonDocument.Parse(File.ReadAllText(mf)))
+                {
+                    string nm = d.RootElement.TryGetProperty("name", out var n) ? n.GetString() : null;
+                    string v = d.RootElement.TryGetProperty("version", out var vv) ? vv.GetString() : null;
+                    if (!string.IsNullOrWhiteSpace(nm)) return nm + (string.IsNullOrWhiteSpace(v) ? "" : " " + v);
+                }
+            }
+            return "Pack " + id;
+        }
+        catch { return null; }
     }
     public static volatile bool Dirty;
     static readonly object lk = new object();
@@ -408,6 +436,7 @@ public static class Dicts
                 else if (name.StartsWith("builtin-wiktionary-enwikt")) name = "English Wiktionary translations (CC BY-SA)";
                 else if (name.StartsWith("builtin-wiktionary")) name = "Wiktionary (CC BY-SA)";
                 else if (name.StartsWith("builtin-tatoeba")) name = "Tatoeba EN-AR (CC BY 2.0 FR)";
+                var packLabel = PackLabel(f); if (packLabel != null) name = packLabel;
                 try
                 {
                     if (ext == ".json")
@@ -427,13 +456,27 @@ public static class Dicts
                     else if (ext == ".tsv" || ext == ".txt" || ext == ".csv" || f.EndsWith(".tsv.gz", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".txt.gz", StringComparison.OrdinalIgnoreCase))
                     {
                         var lines = (ext == ".gz") ? System.Text.Encoding.UTF8.GetString(ReadAll(f)).Split('\n') : File.ReadLines(f);
-                        foreach (var line in lines)
+                        bool firstLine = true;
+                        foreach (var rawLine in lines)
                         {
+                            var line = rawLine.TrimEnd('\r');
                             if (line.Length == 0 || line[0] == '#') continue;
+                            if (firstLine)
+                            {
+                                firstLine = false;
+                                // Packs and some word lists start with a header row (head / text / extra).
+                                if (line.StartsWith("head\t", StringComparison.OrdinalIgnoreCase) || line.Equals("head", StringComparison.OrdinalIgnoreCase)) continue;
+                            }
                             int i = line.IndexOf('\t');
                             if (i < 0 && ext == ".csv") i = line.IndexOf(',');
                             if (i <= 0) continue;
-                            Add(m, line.Substring(0, i), line.Substring(i + 1).Trim().Replace("\\n", "\n"), name);
+                            var head = line.Substring(0, i);
+                            var rest = line.Substring(i + 1);
+                            int j = rest.IndexOf('\t');
+                            var text = (j > 0 ? rest.Substring(0, j) : rest).Trim();
+                            var extra = j > 0 ? rest.Substring(j + 1).Trim() : "";
+                            if (!string.IsNullOrWhiteSpace(extra) && extra != text) text = text + "\n" + extra;
+                            Add(m, head, text.Replace("\\n", "\n"), name);
                         }
                     }
                 }
