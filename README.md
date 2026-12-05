@@ -20,21 +20,21 @@ Free, open-source English-Arabic dictionary for Windows 10/11. Look up a word **
 ## Install
 
 1. Download `VidLingoDictionary-Setup-v1.1.0.exe` from the releases page and run it. Needs .NET Framework 4.8, which is part of Windows 10 (version 1903 and later) and Windows 11.
-2. On first run the app offers to download the offline dictionary data (about 26 MB). You can also download `vidlingo-dictionary-1.1.0.zip` from the releases page and use **More > Dictionaries > Install from zip...**.
+2. On first run the app offers to download the offline dictionary data (about 26 MB). You can also download `vidlingo-dictionary-1.1.0.zip` from the releases page and use **Install from zip...** on the Dictionaries tab.
 3. Hold **Ctrl** and rest the mouse on a word to look it up.
 
 The portable zip (`VidLingoDictionary-v1.1.0-win-x64-portable.zip`) needs no installer: unzip anywhere and run `VidLingoDictionary.exe`.
 
 ## Dictionary packs (shared with HoverDict)
 
-**More > Packs...** lists the packs installed on this machine and the packs offered by the shared catalog, and can install, update or remove them. Packs are plain zips (`manifest.json` plus `.tsv.gz` files with `head`, `text`, `extra` columns) and live in `%APPDATA%\VidLingoDictionaries\packs\<id>\`, the same folder HoverDict uses, so a pack installed in one app is there in the other. Each app keeps its own saved words and settings.
+**Dictionaries tab > Packs...** (or **Dictionary packs...** in the tray menu) lists the packs installed on this machine and the packs offered by the shared catalog, and can install, update or remove them. Packs are plain zips (`manifest.json` plus `.tsv.gz` files with `head`, `text`, `extra` columns) and live in `%APPDATA%\VidLingoDictionaries\packs\<id>\`, the same folder HoverDict uses, so a pack installed in one app is there in the other. Each app keeps its own saved words and settings.
 
 The catalog is the one HoverDict publishes: https://github.com/rhp-build-ssb3fb/hover-dict/releases/download/packs/index.json. At the time of writing it offers:
 
 - **FreeDict English-Arabic 0.6.3** (optional, GPL-2.0-or-later, about 700 KB). The app shows the licence note before installing it. It is not bundled.
 - **koreader-dicts English-Arabic** (optional, CC BY-SA 4.0, about 12 MB, StarDict, upstream zip). Installed as-is; the app writes the pack manifest for it.
 
-You can also install any pack zip you have by hand with **More > Dictionaries > Install from zip...**.
+You can also install any pack zip you have by hand with **Install from zip...** on the Dictionaries tab.
 
 ## Data and licences
 
