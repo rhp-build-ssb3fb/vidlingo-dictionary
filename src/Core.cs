@@ -854,13 +854,23 @@ public static class Dicts
                     else { Rep(f, "gzip/dictzip data", "SKIPPED: needs a matching .index (dictd) or .ifo (StarDict) file"); return; }
                     break;
                 case "bgl": Rep(f, "Babylon BGL", "NOT READABLE: proprietary format, send a sample file to add a reader"); return;
-                case "mdict": Rep(f, "MDict (mdx/mdd)", "NOT READABLE yet: needs extra decompression code, send a sample file"); return;
+                case "mdict": LoadMdx(m, f, name); break;
                 case "zip": Rep(f, "zip container", "NOT READABLE: unknown dictionary package, send a sample file"); return;
                 default: Rep(f, kind, "NOT READABLE: unknown or proprietary/encrypted format, send a sample file"); return;
             }
             Rep(f, kind, addedN > before ? "OK, " + (addedN - before) + " entries" : "no entries found");
         }
         catch (Exception ex) { Rep(f, kind, "ERROR: " + ex.Message); }
+    }
+
+    /// <summary>An .mdx dictionary: every entry goes in the map under its headword, the way a pack does.</summary>
+    static void LoadMdx(Dictionary<string, List<Entry>> m, string f, string name)
+    {
+        List<Entry> list;
+        try { list = VidLingo.Mdx.Read(f, name); }
+        catch (NotSupportedException ex) { Rep(f, "MDict (mdx)", ex.Message); return; }
+        catch (Exception ex) { Rep(f, "MDict (mdx)", "ERROR: " + ex.Message); return; }
+        foreach (var e in list) Add(m, e.Head, e.Text, e.Dict);
     }
 
     static bool StartsWithDsl(string f)
