@@ -505,6 +505,12 @@ class MainWindow : Form
         if (i == 0) box.Focus();
     }
 
+    public void ShowPacks()
+    {
+        ShowMain();
+        using (var f = new PackManagerForm(() => { reload(); RefreshDicts(); })) f.ShowDialog(this);
+    }
+
     public void ShowMain()
     {
         if (!Visible) Show();
@@ -822,7 +828,7 @@ class MainWindow : Form
             if (PackInstall.InstallWithDialog(this)) { reload(); RefreshDicts(); }
         }, "Download the offline English-Arabic data (about 26 MB) from the release page"));
         row.Controls.Add(Btn("Install from zip...", 160, (o, e) => { PackInstall.InstallFromZipDialog(this); reload(); RefreshDicts(); }, "Install a dictionary pack from a zip file you downloaded by hand"));
-        row.Controls.Add(Btn("Packs...", 110, (o, e) => { using (var f = new PackManagerForm(() => { reload(); RefreshDicts(); })) f.ShowDialog(this); }, "Add, remove or update dictionary packs (shared with HoverDict)"));
+        row.Controls.Add(Btn("Packs...", 110, (o, e) => ShowPacks(), "Add, remove or update dictionary packs (shared with HoverDict)"));
         lblDicts.AutoSize = true;
         lblDicts.ForeColor = Dim;
         lblDicts.Margin = new Padding(14, 10, 0, 0);
