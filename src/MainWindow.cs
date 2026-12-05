@@ -571,6 +571,7 @@ class MainWindow : Form
         Padding = new Padding(7);
         Paint += (o, e) => PaintFrame(e.Graphics);
         Size = new Size(980, 680);
+        RestoreWindowBounds();
         MinimumSize = new Size(160, 120);   // he wants to shrink the window as far as he likes
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Bg;
@@ -598,12 +599,12 @@ class MainWindow : Form
         side.SendToBack();
         tb.SendToBack();
         strip.SendToBack();
-        Select(0);
+        Select(S.LastTab >= 0 && S.LastTab <= 3 ? S.LastTab : 0);
         liveT.Tick += (o, e) => { liveT.Stop(); DoSearch(true, false); };
         idleT.Tick += (o, e) => { idleT.Stop(); DoSearch(false, false); };
         ApplyMode();
         Th.Changed += old => { Th.Recolor(this, old, Th.Snapshot()); if (hdr != null) hdr.Invalidate(); RebuildTabs(); if (cur != null) view.Render(cur); RefreshStar(); };
-        FormClosing += (o, e) => { if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
+        FormClosing += (o, e) => { SaveBounds(); if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
         Activated += (o, e) => LoadSettings();
         AllowDrop = true;
         DragEnter += OnDragEnter;
@@ -779,8 +780,45 @@ class MainWindow : Form
         tt.SetToolTip(hdr, "Gear: settings. Bookmark: your favourites");
     }
 
+    int _navIndex;
+
+    // Remembers where the window was and how big it was, and which tab was open.
+    void RestoreWindowBounds()
+    {
+        try
+        {
+            if (S.WinW > 200 && S.WinH > 150)
+            {
+                var r = new Rectangle(S.WinX, S.WinY, S.WinW, S.WinH);
+                foreach (var sc in Screen.AllScreens)
+                {
+                    if (!sc.WorkingArea.IntersectsWith(r)) continue;
+                    StartPosition = FormStartPosition.Manual;
+                    Bounds = r;
+                    break;
+                }
+            }
+            if (S.WinMax) WindowState = FormWindowState.Maximized;
+        }
+        catch { }
+    }
+
+    void SaveBounds()
+    {
+        try
+        {
+            var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            if (b.Width > 100 && b.Height > 100) { S.WinX = b.X; S.WinY = b.Y; S.WinW = b.Width; S.WinH = b.Height; }
+            S.WinMax = WindowState == FormWindowState.Maximized;
+            S.LastTab = _navIndex;
+            S.Save();
+        }
+        catch { }
+    }
+
     void Select(int i)
     {
+        _navIndex = i;
         pDict.Visible = i == 0; pHist.Visible = i == 1; pDicts.Visible = i == 2; pSet.Visible = i == 3; pSaved.Visible = i == 4; pQuiz.Visible = i == 5;
         for (int k = 0; k < 4; k++)
         {
@@ -1013,6 +1051,15 @@ class MainWindow : Form
         if (keyData == (Keys.Control | Keys.T)) { Select(0); NewTab(); return true; }
         if (keyData == (Keys.Control | Keys.M)) { SetCompact(!S.Compact); return true; }
         if (keyData == (Keys.Control | Keys.W)) { CloseTab(active); return true; }
+        if (keyData == (Keys.Control | Keys.F)) { Select(0); box.Focus(); box.SelectAll(); return true; }
+        if (keyData == Keys.F5) { try { reload(); RefreshDicts(); } catch { } return true; }
+        if (keyData == Keys.Escape)
+        {
+            if (box.Focused && box.Text.Length > 0) { box.Clear(); return true; }
+            if (pDict.Visible) { Hide(); return true; }
+            Select(0);
+            return true;
+        }
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
