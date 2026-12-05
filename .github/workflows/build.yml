@@ -88,12 +88,23 @@ jobs:
       - name: Render the screens offscreen
         shell: pwsh
         continue-on-error: true
+        timeout-minutes: 10
         run: |
           New-Item -ItemType Directory -Force -Path out/render | Out-Null
-          & out/app/VidLingoDictionary.exe --render out/render *>&1 | Tee-Object -FilePath out/render-console.txt
-          Write-Host "render exit code: $LASTEXITCODE"
-          if (Test-Path out/render-console.txt) { Get-Content out/render-console.txt | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
-          Get-ChildItem out/render | Select-Object Name, Length
+          # A crash or a hang is reported, not silently skipped: the process gets eight minutes.
+          $p = Start-Process -FilePath out/app/VidLingoDictionary.exe -ArgumentList '--render','out/render' -NoNewWindow -PassThru -RedirectStandardOutput out/render-console.txt -RedirectStandardError out/render-console.err.txt
+          $finished = $p.WaitForExit(480000)
+          if (-not $finished) { try { $p.Kill() } catch { } }
+          $code = if ($finished) { $p.ExitCode } else { 'TIMEOUT after 8 minutes' }
+          $log = @("render exit code: $code")
+          if (Test-Path out/render-console.txt) { $log += Get-Content out/render-console.txt }
+          if (Test-Path out/render-console.err.txt) { $log += Get-Content out/render-console.err.txt }
+          $pngs = @(Get-ChildItem out/render -Filter *.png -ErrorAction SilentlyContinue)
+          $log += "png files: " + $pngs.Count
+          $log += ($pngs | ForEach-Object { $_.Name + " " + $_.Length })
+          $log | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          $log | ForEach-Object { Write-Host $_ }
+          if ($pngs.Count -eq 0) { throw "the render produced no pictures" }
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
