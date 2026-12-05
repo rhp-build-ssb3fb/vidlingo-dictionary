@@ -109,6 +109,7 @@ class ResultView : Panel
     int cw;
     Color lbg = Th.Bg;
     public Func<string, bool> IsSaved;
+    public Func<string, bool> OnToggleSave;
 
     // Colours of the word card, the same as the video player's popup.
     static readonly Color TabBg = Color.FromArgb(0x34, 0x39, 0x57);
@@ -415,7 +416,13 @@ class ResultView : Panel
         head.Controls.Add(wordL);
         bool saved = IsSaved != null && IsSaved(r.Word);
         Button st = null;
-        st = IconBtn(head, saved ? "\u2605" : "\u2606", saved ? CardStar : CardIcon, Math.Max(0, innerW - 30), 0, () => { if (OnSaveWord != null) OnSaveWord(r.Word, FirstMeaning(r.Offline.Count > 0 ? r.Offline[0].Text : null)); if (st != null) { st.Text = "\u2605"; st.ForeColor = CardStar; } }, saved ? "Remove from favourites" : "Save this word");
+        st = IconBtn(head, saved ? "\u2605" : "\u2606", saved ? CardStar : CardIcon, Math.Max(0, innerW - 30), 0, () =>
+        {
+            bool nowSaved;
+            if (OnToggleSave != null) nowSaved = OnToggleSave(r.Word);
+            else { if (OnSaveWord != null) OnSaveWord(r.Word, FirstMeaning(r.Offline.Count > 0 ? r.Offline[0].Text : null)); nowSaved = true; }
+            if (st != null) { st.Text = nowSaved ? "\u2605" : "\u2606"; st.ForeColor = nowSaved ? CardStar : CardIcon; }
+        }, saved ? "Remove from favourites" : "Save this word");
         card.Controls.Add(head);
 
         var pron = new FlowLayoutPanel { Width = innerW, Height = (int)(32 * Z), FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = CardBg, Margin = new Padding(0, 2, 0, 4) };
@@ -818,6 +825,7 @@ class MainWindow : Form
         view.IsSaved = h => IsSaved(h);
         view.OnSpeakWord = h => speak(new Result { Word = h });
         view.OnSaveWord = (h, m) => { save(new Result { Word = h, Translation = string.IsNullOrEmpty(m) ? null : m }); RefreshStar(); };
+        view.OnToggleSave = h => ToggleSaved(h);
         view.OnCtrlWheel = d => Zoom(d > 0 ? 0.1 : -0.1);
         pDict.Controls.Add(view);
         pDict.Controls.Add(top);
@@ -1193,6 +1201,34 @@ class MainWindow : Form
         bool s = cur != null && IsSaved(cur.Word);
         starBtn.Text = s ? "\u2605" : "\u2606";
         starBtn.ForeColor = s ? Color.FromArgb(255, 200, 87) : Color.White;
+    }
+
+    // Saves the word if it is not saved yet, removes it if it is. Returns the new state.
+    bool ToggleSaved(string word)
+    {
+        try
+        {
+            var sf = Path.Combine(Settings.Dir, "saved.tsv");
+            if (File.Exists(sf))
+            {
+                var lines = File.ReadAllLines(sf).ToList();
+                int idx = lines.FindIndex(l => l.TrimStart('\uFEFF').Split('\t')[0].Equals(word, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0)
+                {
+                    lines.RemoveAt(idx);
+                    File.WriteAllLines(sf, lines, new System.Text.UTF8Encoding(true));
+                    try { Srs.Forget(word); } catch { }
+                    RefreshSaved();
+                    SetCount("removed: " + word);
+                    return false;
+                }
+            }
+        }
+        catch { }
+        save(new Result { Word = word });
+        RefreshSaved();
+        SetCount("saved: " + word);
+        return true;
     }
 
     void RefreshSaved()
