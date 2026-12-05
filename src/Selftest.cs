@@ -244,6 +244,15 @@ public static class Selftest
         }
         try
         {
+            var s24 = Icons.Get("search", 24);
+            var s16 = Icons.Get("star-on", 16);
+            if (s24 == null || s16 == null) { failures++; Console.WriteLine("FAIL icons: a picture did not load"); }
+            else Console.WriteLine("PASS icons: search 24px " + s24.Width + "x" + s24.Height + ", star-on 16px " + s16.Width + "x" + s16.Height);
+        }
+        catch (Exception ex) { failures++; Console.WriteLine("FAIL icons: " + ex.GetType().Name + ": " + ex.Message); }
+
+        try
+        {
             using (var pop = new Popup())
             {
                 var st = Settings.Load();
