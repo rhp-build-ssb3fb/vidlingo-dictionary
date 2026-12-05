@@ -78,6 +78,10 @@ public static class PackInstall
     public static bool AskAndInstall(IWin32Window owner)
     {
         if (VidPack.Available) return true;
+        // The data is already on disk: never ask him to download it again just because
+        // this run could not open it. That was his complaint "it wants to download the
+        // dictionaries again every time I open the program".
+        if (VidPack.DataOnDisk()) return true;
         var r = MessageBox.Show(owner,
             "VidLingo Dictionary needs its offline English-Arabic data (about 26 MB) for meanings, definitions, examples and Arabic search.\r\n\r\nDownload it now?",
             "Offline dictionary data", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
